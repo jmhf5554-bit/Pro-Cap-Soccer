@@ -20,6 +20,7 @@ export class LockerPreviewStudio {
   private currentBall: ReturnType<typeof buildBallModel> | null = null;
   private envTexture: THREE.Texture | null = null;
   private staticDisposables: { dispose: () => void }[] = [];
+  private resizeObserver: ResizeObserver | null = null;
 
   constructor(container: HTMLElement, initialCustom: PlayerCustomization) {
     this.container = container;
@@ -71,6 +72,10 @@ export class LockerPreviewStudio {
     this.updateModel(initialCustom);
 
     window.addEventListener('resize', this.onResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.onResize());
+      this.resizeObserver.observe(container);
+    }
     this.clock.start();
     this.tick();
   }
@@ -158,8 +163,9 @@ export class LockerPreviewStudio {
 
   private onResize = (): void => {
     if (this.disposed) return;
-    const w = this.container.clientWidth || 500;
-    const h = this.container.clientHeight || 420;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -207,6 +213,8 @@ export class LockerPreviewStudio {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     window.removeEventListener('resize', this.onResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.controls.dispose();
     if (this.currentRig) {
       this.scene.remove(this.currentRig.root);

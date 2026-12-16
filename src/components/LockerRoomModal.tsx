@@ -65,32 +65,42 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090d14]/92 p-4 md:p-6">
-      <div className="flex h-full max-h-[760px] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-white/10 bg-[#101724] shadow-2xl lg:flex-row">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090d14]/92 p-0 sm:p-4 lg:p-6">
+      <div className="flex h-dvh w-full max-w-6xl 2xl:max-w-7xl flex-col overflow-hidden bg-[#101724] shadow-2xl sm:h-[90dvh] sm:max-h-[780px] sm:rounded-xl sm:border sm:border-white/10 lg:flex-row">
         {/* Left: Live 3D Tampinha Turntable */}
-        <div className="relative flex min-h-[300px] flex-1 flex-col bg-[#0c121e]">
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
+        <div className="relative flex h-[34dvh] min-h-[190px] max-h-[290px] shrink-0 flex-col bg-[#0c121e] lg:h-auto lg:max-h-none lg:flex-1">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 sm:px-5 sm:py-3.5">
             <div>
-              <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
                 Vestiário 3D
               </h2>
-              <p className="text-xs text-slate-400">
-                Arraste para girar 360° · Scroll para aproximar
+              <p className="text-[11px] sm:text-xs text-slate-400">
+                Arraste para girar 360°
               </p>
             </div>
-            <button
-              type="button"
-              onClick={randomize}
-              className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
-            >
-              <Shuffle className="h-3.5 w-3.5" />
-              Estilo Aleatório
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={randomize}
+                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                Aleatório
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar Vestiário"
+                className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
           </div>
 
-          <div ref={mountRef} className="relative flex-1 cursor-grab active:cursor-grabbing" />
+          <div ref={mountRef} className="relative flex-1 min-h-0 cursor-grab active:cursor-grabbing" />
 
-          <div className="flex items-center justify-between border-t border-white/10 bg-[#090d14]/80 px-5 py-3 text-xs text-slate-300">
+          <div className="flex items-center justify-between border-t border-white/10 bg-[#090d14]/80 px-4 py-2 sm:px-5 sm:py-3 text-xs text-slate-300">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-white">{customization.name || 'CRAQUE 10'}</span>
               <span aria-hidden="true">·</span>
@@ -103,14 +113,14 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
         </div>
 
         {/* Right: Studio Controls */}
-        <div className="flex w-full flex-col border-t border-white/10 bg-[#111927] lg:w-[460px] lg:border-l lg:border-t-0">
+        <div className="flex min-h-0 flex-1 flex-col border-t border-white/10 bg-[#111927] lg:w-[460px] xl:w-[500px] lg:flex-none lg:border-l lg:border-t-0">
           {/* Header + Tabs */}
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-            <div className="flex items-center gap-1 rounded-lg bg-[#090d14] p-1">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 sm:px-5 sm:py-3.5">
+            <div className="flex flex-1 items-center gap-1 overflow-x-auto rounded-lg bg-[#090d14] p-1">
               <button
                 type="button"
                 onClick={() => setTab('cap')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   tab === 'cap'
                     ? 'bg-sky-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -122,7 +132,7 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTab('eyewear')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   tab === 'eyewear'
                     ? 'bg-sky-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -134,7 +144,7 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTab('effects')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   tab === 'effects'
                     ? 'bg-sky-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -149,14 +159,14 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Fechar Vestiário"
-              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+              className="hidden lg:flex rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {/* Scrollable Tab Body */}
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-5">
             {tab === 'cap' && (
               <>
                 <div className="grid grid-cols-3 gap-3">
@@ -314,7 +324,7 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
               <>
                 <div>
                   <label className="mb-2 block text-xs font-medium text-slate-300">
-                    Rastro de Sprint
+                    Rastro de Movimento
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {TRAIL_OPTIONS.map((tr) => (
@@ -367,11 +377,11 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
           </div>
 
           {/* Footer Save CTA */}
-          <div className="border-t border-white/10 bg-[#0d1420] p-4">
+          <div className="border-t border-white/10 bg-[#0d1420] p-3.5 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={onClose}
-              className="w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400"
+              className="min-h-[46px] w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400"
             >
               Salvar e Voltar ao Campo
             </button>
@@ -399,7 +409,7 @@ const ColorPickerRow: React.FC<{
           type="button"
           onClick={() => onChange(c)}
           aria-label={`${label} ${c}`}
-          className={`h-7 w-7 rounded-md border transition-transform ${
+          className={`h-9 w-9 sm:h-7 sm:w-7 rounded-md border transition-transform ${
             value.toLowerCase() === c.toLowerCase()
               ? 'scale-110 border-white ring-2 ring-sky-400'
               : 'border-white/20 hover:scale-105'

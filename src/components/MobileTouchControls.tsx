@@ -2,15 +2,13 @@ import React, { useRef, useState } from 'react';
 
 interface MobileTouchControlsProps {
   shotCharge: number;
-  onMove: (moveF: number, moveR: number, sprint: boolean) => void;
+  onMove: (moveF: number, moveR: number) => void;
   onAimDelta: (dx: number, dy: number) => void;
   onShootChange: (pressed: boolean) => void;
   onChip: () => void;
   onPass: () => void;
   onJump: () => void;
 }
-
-const JOYSTICK_MAX_RADIUS = 44;
 
 export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
   shotCharge,
@@ -23,8 +21,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
 }) => {
   const joyPointerId = useRef<number | null>(null);
   const joyCenter = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const joyMaxRadius = useRef<number>(40);
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [isSprinting, setIsSprinting] = useState(false);
 
   const aimPointerId = useRef<number | null>(null);
   const lastAimPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -40,6 +38,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     joyCenter.current = { x: cx, y: cy };
+    joyMaxRadius.current = Math.max(28, rect.width * 0.35);
     updateJoystick(e.clientX, e.clientY);
   };
 
@@ -54,27 +53,23 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
     if (joyPointerId.current !== e.pointerId) return;
     joyPointerId.current = null;
     setKnobPos({ x: 0, y: 0 });
-    setIsSprinting(false);
-    onMove(0, 0, false);
+    onMove(0, 0);
   };
 
   const updateJoystick = (clientX: number, clientY: number) => {
     let dx = clientX - joyCenter.current.x;
     let dy = clientY - joyCenter.current.y;
+    const maxR = joyMaxRadius.current;
     const dist = Math.hypot(dx, dy);
-    if (dist > JOYSTICK_MAX_RADIUS) {
-      dx = (dx / dist) * JOYSTICK_MAX_RADIUS;
-      dy = (dy / dist) * JOYSTICK_MAX_RADIUS;
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
     }
     setKnobPos({ x: dx, y: dy });
 
-    const normDist = Math.min(1, dist / JOYSTICK_MAX_RADIUS);
-    const sprint = normDist > 0.82;
-    setIsSprinting(sprint);
-
-    const moveR = dx / JOYSTICK_MAX_RADIUS;
-    const moveF = -dy / JOYSTICK_MAX_RADIUS;
-    onMove(moveF, moveR, sprint);
+    const moveR = dx / maxR;
+    const moveF = -dy / maxR;
+    onMove(moveF, moveR);
   };
 
   const handleAimDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -133,22 +128,16 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
         onPointerMove={handleJoyMove}
         onPointerUp={handleJoyUp}
         onPointerCancel={handleJoyUp}
-        className={`pointer-events-auto fixed bottom-6 left-6 z-30 flex h-32 w-32 touch-none select-none items-center justify-center rounded-full border-2 transition-colors ${
-          isSprinting
-            ? 'border-emerald-400/80 bg-[#090d14]/80'
-            : 'border-white/25 bg-[#090d14]/70'
-        }`}
+        className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 sm:bottom-6 sm:left-6 z-30 flex h-24 w-24 sm:h-32 sm:w-32 md:h-36 md:w-36 touch-none select-none items-center justify-center rounded-full border-2 border-white/25 bg-[#090d14]/70 transition-colors"
         aria-label="Analógico de movimento"
       >
         {/* Crosshair guide */}
-        <div className="pointer-events-none absolute h-20 w-px bg-white/10" />
-        <div className="pointer-events-none absolute h-px w-20 bg-white/10" />
+        <div className="pointer-events-none absolute h-16 sm:h-20 w-px bg-white/10" />
+        <div className="pointer-events-none absolute h-px w-16 sm:w-20 bg-white/10" />
 
         {/* Movable Thumb Knob */}
         <div
-          className={`pointer-events-none h-14 w-14 rounded-full border-2 border-white shadow-lg ${
-            isSprinting ? 'bg-emerald-400' : 'bg-sky-400'
-          }`}
+          className="pointer-events-none h-11 w-11 sm:h-14 sm:w-14 rounded-full border-2 border-white bg-sky-400 shadow-lg"
           style={{
             transform: `translate3d(${knobPos.x}px, ${knobPos.y}px, 0)`,
           }}
@@ -156,8 +145,8 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
       </div>
 
       {/* Right Bottom: Action Buttons (Chutar, Cavadinha, Passe, Pular) */}
-      <div className="pointer-events-auto fixed bottom-6 right-6 z-30 touch-none select-none">
-        <div className="relative h-44 w-48">
+      <div className="pointer-events-auto fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 sm:bottom-6 sm:right-6 z-30 touch-none select-none">
+        <div className="relative h-36 w-40 sm:h-44 sm:w-48">
           {/* Pular */}
           <button
             type="button"
@@ -165,7 +154,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
               e.stopPropagation();
               onJump();
             }}
-            className="absolute right-2 top-0 flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-[#111927]/90 text-[11px] font-bold text-slate-100 active:scale-95 active:bg-white/20"
+            className="absolute right-1 top-0 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-[#111927]/90 text-[11px] font-bold text-slate-100 active:scale-95 active:bg-white/20"
           >
             Pular
           </button>
@@ -177,7 +166,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
               e.stopPropagation();
               onChip();
             }}
-            className="absolute bottom-24 right-16 flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-amber-200/80 bg-amber-400 text-[11px] font-extrabold text-slate-950 shadow-lg active:scale-95 active:bg-amber-300"
+            className="absolute bottom-20 right-14 sm:bottom-24 sm:right-16 flex h-14 w-14 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-full border-2 border-amber-200/80 bg-amber-400 text-[10px] sm:text-[11px] font-extrabold text-slate-950 shadow-lg active:scale-95 active:bg-amber-300"
           >
             Cavadinha
           </button>
@@ -189,7 +178,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
               e.stopPropagation();
               onPass();
             }}
-            className="absolute bottom-2 right-24 flex h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-[#152033]/95 text-xs font-bold text-white shadow-lg active:scale-95 active:bg-[#223350]"
+            className="absolute bottom-1 right-20 sm:bottom-2 sm:right-24 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border border-white/30 bg-[#152033]/95 text-[11px] sm:text-xs font-bold text-white shadow-lg active:scale-95 active:bg-[#223350]"
           >
             Passe
           </button>
@@ -200,7 +189,7 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
             onPointerDown={handleShootDown}
             onPointerUp={handleShootUp}
             onPointerCancel={handleShootUp}
-            className={`absolute bottom-0 right-0 flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 text-xs font-extrabold shadow-xl transition-transform active:scale-95 ${
+            className={`absolute bottom-0 right-0 flex h-16 w-16 sm:h-20 sm:w-20 flex-col items-center justify-center rounded-full border-2 text-[11px] sm:text-xs font-extrabold shadow-xl transition-transform active:scale-95 ${
               shotCharge > 0.05
                 ? 'border-amber-300 bg-red-500 text-white'
                 : 'border-white/80 bg-sky-500 text-slate-950'

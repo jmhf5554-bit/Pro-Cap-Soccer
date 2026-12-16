@@ -10,6 +10,7 @@ import {
   Copy,
   Globe,
   Loader2,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -21,11 +22,13 @@ import {
 interface OnlineLobbyModalProps {
   connected: boolean;
   selfId: string;
+  playerName: string;
   rooms: OnlineRoomSummary[];
   currentRoom: OnlineRoomState | null;
   errorMsg: string | null;
   searching: boolean;
   searchingCount: number;
+  onChangePlayerName: (name: string) => void;
   onRefreshRooms: () => void;
   onQuickMatch: () => void;
   onCancelSearch: () => void;
@@ -41,11 +44,13 @@ interface OnlineLobbyModalProps {
 export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
   connected,
   selfId,
+  playerName,
   rooms,
   currentRoom,
   errorMsg,
   searching,
   searchingCount,
+  onChangePlayerName,
   onRefreshRooms,
   onQuickMatch,
   onCancelSearch,
@@ -72,38 +77,53 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090d14]/92 p-4">
-      <div className="flex max-h-[720px] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-white/12 bg-[#101724] shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090d14]/92 p-0 sm:p-4">
+      <div className="flex h-dvh w-full max-w-5xl flex-col overflow-hidden bg-[#101724] shadow-2xl sm:h-auto sm:max-h-[90dvh] sm:rounded-xl sm:border sm:border-white/12">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <Globe className="h-5 w-5 text-sky-400" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <Globe className="h-5 w-5 text-sky-400 shrink-0" />
             <div>
-              <h2 className="font-display text-2xl font-bold text-white">Multiplayer Online</h2>
-              <p className="text-xs text-slate-400">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">Multiplayer Online</h2>
+              <p className="text-[11px] sm:text-xs text-slate-400">
                 {connected ? 'Conectado ao servidor WebSocket' : 'Conectando ao servidor...'}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar Multiplayer"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 rounded-lg border border-white/15 bg-[#0b101b] px-2.5 py-1.5 text-xs">
+              <Pencil className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+              <span className="hidden sm:inline text-slate-400">Seu Nome:</span>
+              <input
+                type="text"
+                maxLength={14}
+                value={playerName}
+                onChange={(e) => onChangePlayerName(e.target.value.toUpperCase())}
+                placeholder="CRAQUE"
+                className="w-24 sm:w-28 bg-transparent font-bold text-white outline-none placeholder:text-slate-500"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar Multiplayer"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {errorMsg && (
-          <div className="border-b border-red-500/30 bg-red-500/15 px-6 py-2.5 text-xs font-medium text-red-200">
+          <div className="border-b border-red-500/30 bg-red-500/15 px-4 sm:px-6 py-2.5 text-xs font-medium text-red-200">
             {errorMsg}
           </div>
         )}
 
         {!currentRoom ? (
-          <div className="grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-12">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:gap-6 sm:p-6 md:grid-cols-12">
             {/* Left: Create Room */}
             <div className="space-y-4 rounded-xl border border-white/10 bg-[#0b101b] p-5 md:col-span-5">
               <h3 className="font-display text-xl font-bold text-white">Criar Nova Sala</h3>
@@ -296,7 +316,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
           </div>
         ) : (
           /* Inside Room Lobby */
-          <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#0b101b] p-4">
               <div>
                 <div className="text-xs text-slate-400">{ARENA_SPECS[currentRoom.arena].name}</div>
@@ -314,11 +334,11 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={onSwitchTeam}
-                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#152033] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1e2c44]"
+                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#152033] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1e2c44] whitespace-nowrap"
                 >
                   <ArrowLeftRight className="h-3.5 w-3.5" />
                   Trocar Time
@@ -326,7 +346,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                 <button
                   type="button"
                   onClick={onLeaveRoom}
-                  className="rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/5"
+                  className="rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/5 whitespace-nowrap"
                 >
                   Sair da Sala
                 </button>

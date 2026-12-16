@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ARENA_SPECS,
   CameraMode,
+  GOAL_CELEBRATION_LABELS,
   HudState,
   TrainingDrill,
 } from '../types/game';
@@ -24,7 +25,7 @@ interface MatchHUDProps {
   hud: HudState;
   touchEnabled: boolean;
   onToggleTouch: () => void;
-  onTouchMove: (moveF: number, moveR: number, sprint: boolean) => void;
+  onTouchMove: (moveF: number, moveR: number) => void;
   onTouchAimDelta: (dx: number, dy: number) => void;
   onTouchShootChange: (pressed: boolean) => void;
   onTouchChip: () => void;
@@ -47,6 +48,13 @@ const CAMERA_LABELS: Record<CameraMode, string> = {
   pro: 'Trás Pro',
   'pro-ballcam': 'Trás Pro · Ball Cam',
   broadcast: 'TV Broadcast',
+  overhead: 'Tática',
+};
+
+const CAMERA_SHORT_LABELS: Record<CameraMode, string> = {
+  pro: 'Pro',
+  'pro-ballcam': 'Ball Cam',
+  broadcast: 'TV',
   overhead: 'Tática',
 };
 
@@ -88,11 +96,11 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
   const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 2xl:p-6">
       {/* Top Row */}
       <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-4">
         {/* Top-Left: Shot Telemetry & Aim Hint */}
-        <div className="pointer-events-auto flex flex-col gap-1.5">
+        <div className="pointer-events-auto order-2 sm:order-1 flex flex-col gap-1.5">
           <div className="hidden sm:block rounded-lg border border-white/10 bg-[#090d14]/88 px-3.5 py-2 text-xs text-slate-300">
             <div className="flex items-center gap-3">
               <span>
@@ -106,56 +114,49 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
             </div>
             {!touchEnabled &&
               !hud.pointerLocked &&
-              hud.cameraMode === 'pro' &&
+              (hud.cameraMode === 'pro' || hud.cameraMode === 'pro-ballcam') &&
               hud.phase === 'playing' &&
               !hud.paused && (
-                <div className="mt-1 text-[11px] text-amber-300">
-                  Clique na quadra para travar mira do mouse (ou use Setas ←/→)
+                <div className="mt-1 text-[11px] text-sky-300">
+                  Mova o mouse para girar a câmera · Clique na quadra para travar cursor
                 </div>
               )}
           </div>
-          {touchEnabled && hud.phase === 'playing' && !hud.paused && (
-            <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#090d14]/88 px-3 py-1.5 text-[11px] text-slate-300">
-              <span>Energia</span>
-              <div className="h-1.5 w-16 sm:w-20 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full bg-emerald-400"
-                  style={{ width: `${Math.max(0, Math.min(100, hud.stamina))}%` }}
-                />
-              </div>
-              <span className="font-mono-num text-white">{Math.round(hud.stamina)}%</span>
+          {hud.hasBallControl && hud.phase === 'playing' && (
+            <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-sky-400/45 bg-[#0f2238]/92 px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-bold text-sky-300">
+              Com a Bola · Conduzindo
             </div>
           )}
         </div>
 
         {/* Top-Center: Scoreboard */}
-        <div className="flex items-center gap-3 sm:gap-4 rounded-lg border border-white/12 bg-[#090d14]/92 px-3.5 py-1.5 sm:px-5 sm:py-2 shadow-lg">
+        <div className="order-1 sm:order-2 flex items-center gap-2 sm:gap-4 rounded-lg border border-white/12 bg-[#090d14]/92 px-2.5 py-1 sm:px-5 sm:py-2 2xl:px-6 2xl:py-2.5 shadow-lg">
           {isTraining ? (
-            <div className="flex items-center gap-3 text-sm">
-              <span className="font-display text-lg font-bold text-white">{arenaSpec.name}</span>
+            <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+              <span className="font-display text-base sm:text-lg font-bold text-white">{arenaSpec.name}</span>
               <span aria-hidden="true" className="text-slate-500">·</span>
-              <span className="text-xs text-slate-300">
-                Pontos Treino:{' '}
+              <span className="text-[11px] sm:text-xs text-slate-300">
+                Pontos:{' '}
                 <strong className="font-mono-num text-amber-400">{hud.trainingScore}</strong>
               </span>
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-2.5">
-                <span className="h-3 w-1.5 rounded-sm bg-sky-400" />
-                <span className="font-display text-base font-bold tracking-wide text-white">
+              <div className="flex items-center gap-1.5 sm:gap-2.5">
+                <span className="h-2.5 sm:h-3 w-1.5 rounded-sm bg-sky-400" />
+                <span className="font-display text-sm sm:text-base 2xl:text-lg font-bold tracking-wide text-white">
                   AZUL
                 </span>
-                <span className="font-mono-num text-2xl font-bold text-white">
+                <span className="font-mono-num text-lg sm:text-2xl 2xl:text-3xl font-bold text-white">
                   {hud.scoreHome}
                 </span>
               </div>
 
-              <div className="flex flex-col items-center px-2">
-                <span className="font-mono-num text-base font-bold text-amber-400">
+              <div className="flex flex-col items-center px-1 sm:px-2">
+                <span className="font-mono-num text-xs sm:text-base 2xl:text-lg font-bold text-amber-400">
                   {hud.isOvertime ? 'GOL DE OURO' : timeStr}
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="hidden sm:block text-[10px] text-slate-400">
                   {hud.cupLabel
                     ? hud.cupLabel
                     : hud.isOnline && hud.onlineRoomCode
@@ -164,35 +165,37 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5">
-                <span className="font-mono-num text-2xl font-bold text-white">
+              <div className="flex items-center gap-1.5 sm:gap-2.5">
+                <span className="font-mono-num text-lg sm:text-2xl 2xl:text-3xl font-bold text-white">
                   {hud.scoreAway}
                 </span>
-                <span className="font-display text-base font-bold tracking-wide text-white">
-                  VERMELHO
+                <span className="font-display text-sm sm:text-base 2xl:text-lg font-bold tracking-wide text-white">
+                  <span className="sm:hidden">VERM</span>
+                  <span className="hidden sm:inline">VERMELHO</span>
                 </span>
-                <span className="h-3 w-1.5 rounded-sm bg-red-500" />
+                <span className="h-2.5 sm:h-3 w-1.5 rounded-sm bg-red-500" />
               </div>
             </>
           )}
         </div>
 
         {/* Top-Right: Camera / Mute / Pause */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto order-3 flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onCycleCamera}
-            className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#090d14]/88 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#141d2e] whitespace-nowrap shrink-0"
+            className="flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-white/15 bg-[#090d14]/88 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-white transition-colors hover:bg-[#141d2e] whitespace-nowrap shrink-0"
           >
             <Camera className="h-3.5 w-3.5 text-sky-400" />
-            {CAMERA_LABELS[hud.cameraMode]}
+            <span className="sm:hidden">{CAMERA_SHORT_LABELS[hud.cameraMode]}</span>
+            <span className="hidden sm:inline">{CAMERA_LABELS[hud.cameraMode]}</span>
           </button>
           <button
             type="button"
             onClick={onToggleTouch}
             title={touchEnabled ? 'Ocultar controles touch' : 'Ativar controles mobile'}
             aria-label={touchEnabled ? 'Ocultar controles touch' : 'Ativar controles mobile'}
-            className={`rounded-lg border p-2 transition-colors ${
+            className={`flex min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 items-center justify-center rounded-lg border p-1.5 sm:p-2 transition-colors ${
               touchEnabled
                 ? 'border-sky-400 bg-sky-500/20 text-sky-300'
                 : 'border-white/15 bg-[#090d14]/88 text-slate-200 hover:bg-[#141d2e]'
@@ -204,7 +207,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
             type="button"
             onClick={onToggleMute}
             aria-label={hud.soundMuted ? 'Ativar áudio' : 'Silenciar áudio'}
-            className="rounded-lg border border-white/15 bg-[#090d14]/88 p-2 text-slate-200 transition-colors hover:bg-[#141d2e]"
+            className="flex min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 items-center justify-center rounded-lg border border-white/15 bg-[#090d14]/88 p-1.5 sm:p-2 text-slate-200 transition-colors hover:bg-[#141d2e]"
           >
             {hud.soundMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
@@ -212,7 +215,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
             <button
               type="button"
               onClick={onReturnMenu}
-              className="rounded-lg border border-white/15 bg-[#090d14]/88 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-[#141d2e] whitespace-nowrap"
+              className="min-h-[36px] sm:min-h-0 rounded-lg border border-white/15 bg-[#090d14]/88 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-slate-200 transition-colors hover:bg-[#141d2e] whitespace-nowrap"
             >
               Sair
             </button>
@@ -221,7 +224,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               type="button"
               onClick={onTogglePause}
               aria-label="Pausar"
-              className="rounded-lg border border-white/15 bg-[#090d14]/88 p-2 text-slate-200 transition-colors hover:bg-[#141d2e]"
+              className="flex min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 items-center justify-center rounded-lg border border-white/15 bg-[#090d14]/88 p-1.5 sm:p-2 text-slate-200 transition-colors hover:bg-[#141d2e]"
             >
               <Pause className="h-4 w-4" />
             </button>
@@ -231,21 +234,26 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
 
       {/* Center Goal Banner / Replay Overlay */}
       {hud.phase === 'goal' && (
-        <div className="mx-auto flex flex-col items-center rounded-xl border border-white/15 bg-[#090d14]/92 px-10 py-6 text-center shadow-2xl">
-          <div className="text-xs font-semibold tracking-widest text-amber-400">
+        <div className="mx-auto flex flex-col items-center rounded-xl border border-white/15 bg-[#090d14]/92 px-6 py-4 sm:px-10 sm:py-6 text-center shadow-2xl">
+          <div className="text-[11px] sm:text-xs font-semibold tracking-widest text-amber-400">
             {hud.goalTeam === 'home' ? 'TIME AZUL MARCA' : 'TIME VERMELHO MARCA'}
           </div>
-          <div className="font-display mt-1 text-6xl font-extrabold tracking-tight text-white">
+          <div className="font-display mt-1 text-4xl sm:text-6xl font-extrabold tracking-tight text-white">
             GOOOOL!
           </div>
-          <div className="mt-2 text-sm text-slate-300">
+          <div className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-slate-300">
             {hud.goalScorerName} · <span className="font-mono-num">{hud.lastShotKmh} km/h</span>
           </div>
+          {hud.goalCelebration && (
+            <div className="mt-2 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-0.5 text-[11px] sm:text-xs font-bold text-amber-300">
+              Comemoração: {GOAL_CELEBRATION_LABELS[hud.goalCelebration]}
+            </div>
+          )}
         </div>
       )}
 
       {hud.phase === 'replay' && (
-        <div className="pointer-events-auto mx-auto mb-auto mt-6 flex items-center gap-4 rounded-lg border border-amber-400/40 bg-[#090d14]/90 px-4 py-2 text-xs text-white shadow-lg">
+        <div className="pointer-events-auto mx-auto mb-auto mt-4 sm:mt-6 flex flex-wrap items-center justify-center gap-2 sm:gap-4 rounded-lg border border-amber-400/40 bg-[#090d14]/90 px-3 sm:px-4 py-2 text-xs text-white shadow-lg">
           <span className="font-display text-sm font-bold text-amber-400">REPLAY DO GOL</span>
           <span aria-hidden="true" className="text-slate-500">·</span>
           <button
@@ -285,7 +293,15 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         <div className="relative flex w-full items-end justify-center">
           {/* Live 2D Tactical Radar */}
           <div className="hidden md:block absolute bottom-0 left-0 rounded-lg border border-white/15 bg-[#090d14]/90 p-2 shadow-xl">
-            <div className="relative h-[96px] w-[156px] overflow-hidden rounded border border-white/15 bg-[#123322]">
+            <div
+              className={`relative h-[96px] w-[156px] overflow-hidden rounded border border-white/15 ${
+                hud.arena === 'futsal'
+                  ? 'bg-[#163b8a]'
+                  : hud.arena === 'street'
+                    ? 'bg-[#1e2430]'
+                    : 'bg-[#123322]'
+              }`}
+            >
               {/* Halfway Line & Center Circle */}
               <div className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
               <div className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/25" />
@@ -372,33 +388,18 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-slate-300">
-                      <span>Energia (Shift)</span>
-                      <span className="font-mono-num text-white">{Math.round(hud.stamina)}%</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                      <div
-                        className="h-full bg-emerald-400 transition-all duration-75"
-                        style={{ width: `${Math.max(0, Math.min(100, hud.stamina))}%` }}
-                      />
-                    </div>
+                <div>
+                  <div className="mb-1 flex justify-between text-[11px] text-slate-300">
+                    <span>Força do Chute (Clique Esq. / K)</span>
+                    <span className="font-mono-num text-amber-400">
+                      {Math.round(hud.shotCharge * 100)}%
+                    </span>
                   </div>
-
-                  <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-slate-300">
-                      <span>Força do Chute (Clique Esq. / K)</span>
-                      <span className="font-mono-num text-amber-400">
-                        {Math.round(hud.shotCharge * 100)}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                      <div
-                        className="h-full bg-gradient-to-r from-sky-400 via-amber-400 to-red-500 transition-all duration-75"
-                        style={{ width: `${Math.round(hud.shotCharge * 100)}%` }}
-                      />
-                    </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className="h-full bg-gradient-to-r from-sky-400 via-amber-400 to-red-500 transition-all duration-75"
+                      style={{ width: `${Math.round(hud.shotCharge * 100)}%` }}
+                    />
                   </div>
                 </div>
 
@@ -423,7 +424,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
       {/* Pause Modal */}
       {hud.paused && hud.phase === 'playing' && !hud.isOnline && (
         <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#090d14]/82 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-white/12 bg-[#101724] p-6 shadow-2xl">
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-white/12 bg-[#101724] p-5 sm:p-6 shadow-2xl">
             <h2 className="font-display text-3xl font-bold text-white">Partida Pausada</h2>
             <p className="mt-1 text-xs text-slate-400">{arenaSpec.name}</p>
 
@@ -431,7 +432,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               <button
                 type="button"
                 onClick={onTogglePause}
-                className="flex items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400"
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400"
               >
                 <Play className="h-4 w-4 fill-current" />
                 Continuar
@@ -439,7 +440,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               <button
                 type="button"
                 onClick={onOpenLocker}
-                className="flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#152033] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1e2c44]"
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#152033] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1e2c44]"
               >
                 <Glasses className="h-4 w-4 text-sky-400" />
                 Vestiário 3D (Trocar Estilo)
@@ -447,14 +448,14 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               <button
                 type="button"
                 onClick={onRestartMatch}
-                className="rounded-lg border border-white/15 bg-[#152033] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1e2c44]"
+                className="min-h-[44px] rounded-lg border border-white/15 bg-[#152033] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1e2c44]"
               >
                 Reiniciar Partida
               </button>
               <button
                 type="button"
                 onClick={onReturnMenu}
-                className="rounded-lg border border-white/10 bg-transparent px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/5"
+                className="min-h-[44px] rounded-lg border border-white/10 bg-transparent px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/5"
               >
                 Voltar ao Menu Principal
               </button>
@@ -466,7 +467,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
       {/* Post-Match Modal */}
       {hud.phase === 'ended' && (
         <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#090d14]/88 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/12 bg-[#101724] p-7 text-center shadow-2xl">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-white/12 bg-[#101724] p-6 sm:p-7 text-center shadow-2xl">
             <div className="text-xs font-semibold tracking-wide text-sky-400">
               {hud.cupLabel || arenaSpec.name}
             </div>

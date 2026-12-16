@@ -33,7 +33,7 @@ function getShadowTexture(): THREE.CanvasTexture {
 export function buildTampinhaModel(
   custom: PlayerCustomization,
   maxAnisotropy = 8,
-  options: { includeGroundGuides?: boolean; isSoftwareGl?: boolean; teamColor?: string; showNameTag?: boolean } = {},
+  options: { includeGroundGuides?: boolean; isSoftwareGl?: boolean; teamColor?: string; showNameTag?: boolean; isKeeper?: boolean } = {},
 ): TampinhaRig {
   const disposables: { dispose: () => void }[] = [];
   const root = new THREE.Group();
@@ -119,6 +119,25 @@ export function buildTampinhaModel(
       metalness: 0.05,
       roughness: 0.45,
       clearcoat: 0.55,
+    });
+  } else if (custom.capStyle === 'emerald-crystal') {
+    rimMaterial = new THREE.MeshPhysicalMaterial({
+      color: options.teamColor ?? '#10b981',
+      metalness: 0.25,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      emissive: options.teamColor ?? '#059669',
+      emissiveIntensity: 0.16,
+    });
+  } else if (custom.capStyle === 'obsidian-flame') {
+    rimMaterial = new THREE.MeshPhysicalMaterial({
+      color: options.teamColor ?? '#090d14',
+      emissive: '#ea580c',
+      emissiveIntensity: 0.24,
+      metalness: 0.58,
+      roughness: 0.24,
+      clearcoat: 0.9,
     });
   } else {
     // bottle-ribbed: painted metallic bottle cap in team/cap color
@@ -235,7 +254,7 @@ export function buildTampinhaModel(
     bodyGroup.add(glassesGroup);
   }
 
-  // 7. Acessórios de Cabeça (Hat / Crown / Headband / Beanie / Halo)
+  // 7. Acessórios de Cabeça (Hat / Crown / Headband / Beanie / Halo / etc.)
   let headbandTails: THREE.Group | null = null;
   let haloMesh: THREE.Mesh | null = null;
   if (custom.hat !== 'none') {
@@ -243,6 +262,32 @@ export function buildTampinhaModel(
     bodyGroup.add(hatBuilt.group);
     headbandTails = hatBuilt.tails;
     haloMesh = hatBuilt.halo;
+  }
+
+  // 7b. Goalkeeper Gloves (3D side pads when playing as Goleiro)
+  if (options.isKeeper) {
+    const gloveGeo = new THREE.BoxGeometry(0.11, 0.19, 0.18);
+    const gloveMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc',
+      emissive: '#facc15',
+      emissiveIntensity: 0.22,
+      roughness: 0.4,
+      metalness: 0.15,
+    });
+    const palmGeo = new THREE.BoxGeometry(0.04, 0.16, 0.15);
+    const palmMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.55 });
+    for (const side of [-1, 1]) {
+      const glove = new THREE.Mesh(gloveGeo, gloveMat);
+      glove.position.set(side * (capRadius + 0.08), 0.23, 0.16);
+      glove.rotation.y = side * -0.25;
+      bodyGroup.add(glove);
+
+      const palm = new THREE.Mesh(palmGeo, palmMat);
+      palm.position.set(side * (capRadius + 0.04), 0.23, 0.17);
+      palm.rotation.y = side * -0.25;
+      bodyGroup.add(palm);
+    }
+    disposables.push(gloveGeo, gloveMat, palmGeo, palmMat);
   }
 
   // 8. Ground Shot Charge Ring & Aim Direction Arrow (only for local player)
@@ -493,6 +538,62 @@ function buildGlassesGroup(
     strap.position.set(0, 0.01, -capRadius * 0.94);
     g.add(strap);
     disposables.push(goggleGeo, goggleMat, strapGeo, strapMat);
+  } else if (style === 'monocle') {
+    const ringGeo = new THREE.TorusGeometry(0.095, 0.014, 10, 28);
+    const discGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 24);
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.92, roughness: 0.18 });
+    const ring = new THREE.Mesh(ringGeo, goldMat);
+    ring.position.set(0.135, 0.01, 0.038);
+    ring.rotation.y = 0.16;
+    g.add(ring);
+
+    const disc = new THREE.Mesh(discGeo, lensMat);
+    disc.rotation.x = Math.PI / 2;
+    disc.rotation.z = -0.16;
+    disc.position.set(0.135, 0.01, 0.038);
+    g.add(disc);
+
+    const chainGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.18, 6);
+    const chain = new THREE.Mesh(chainGeo, goldMat);
+    chain.position.set(0.22, -0.07, 0.02);
+    chain.rotation.z = 0.22;
+    g.add(chain);
+    disposables.push(ringGeo, discGeo, goldMat, chainGeo);
+  } else if (style === 'laser-x') {
+    const laserMat = new THREE.MeshStandardMaterial({
+      color: tintColor,
+      emissive: tintColor,
+      emissiveIntensity: 1.3,
+      roughness: 0.15,
+    });
+    const barGeo = new THREE.BoxGeometry(0.46, 0.048, 0.045);
+    const b1 = new THREE.Mesh(barGeo, laserMat);
+    b1.position.set(0, 0.01, 0.045);
+    b1.rotation.z = 0.28;
+    const b2 = new THREE.Mesh(barGeo, laserMat);
+    b2.position.set(0, 0.01, 0.048);
+    b2.rotation.z = -0.28;
+    g.add(b1, b2);
+    disposables.push(laserMat, barGeo);
+  } else if (style === 'cat-eye') {
+    const catShape = new THREE.Shape();
+    catShape.moveTo(-0.12, 0.06);
+    catShape.lineTo(0.09, 0.025);
+    catShape.quadraticCurveTo(0.08, -0.065, -0.02, -0.07);
+    catShape.quadraticCurveTo(-0.11, -0.05, -0.12, 0.06);
+    const catGeo = new THREE.ExtrudeGeometry(catShape, { depth: 0.024, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
+    const bridgeGeo = new THREE.BoxGeometry(0.11, 0.022, 0.028);
+    for (const side of [-1, 1]) {
+      const m = new THREE.Mesh(catGeo, lensMat);
+      m.position.set(side * 0.145, 0.005, 0.028);
+      m.scale.x = side;
+      m.rotation.y = side * 0.16;
+      g.add(m);
+    }
+    const bridge = new THREE.Mesh(bridgeGeo, metalFrameMat);
+    bridge.position.set(0, 0.022, 0.045);
+    g.add(bridge);
+    disposables.push(catGeo, bridgeGeo);
   }
 
   return g;
@@ -602,6 +703,72 @@ function buildHatGroup(
     halo.position.y = capHeight + 0.26;
     g.add(halo);
     disposables.push(haloGeo, haloMat);
+  } else if (style === 'top-hat') {
+    const brimGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.032, 28);
+    const hatMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.55, metalness: 0.15 });
+    const cylGeo = new THREE.CylinderGeometry(0.28, 0.25, 0.34, 24);
+    const bandGeo = new THREE.CylinderGeometry(0.262, 0.258, 0.065, 24);
+    const bandMat = new THREE.MeshStandardMaterial({ color: secondary, roughness: 0.4 });
+    const brim = new THREE.Mesh(brimGeo, hatMat);
+    brim.position.y = capHeight + 0.02;
+    const cyl = new THREE.Mesh(cylGeo, hatMat);
+    cyl.position.y = capHeight + 0.19;
+    const band = new THREE.Mesh(bandGeo, bandMat);
+    band.position.y = capHeight + 0.065;
+    g.add(brim, cyl, band);
+    disposables.push(brimGeo, hatMat, cylGeo, bandGeo, bandMat);
+  } else if (style === 'viking') {
+    const domeGeo = new THREE.SphereGeometry(capRadius * 0.75, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.85, roughness: 0.26 });
+    const dome = new THREE.Mesh(domeGeo, steelMat);
+    dome.position.y = capHeight - 0.02;
+    g.add(dome);
+
+    const hornGeo = new THREE.ConeGeometry(0.065, 0.32, 12);
+    const hornMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.38 });
+    for (const side of [-1, 1]) {
+      const horn = new THREE.Mesh(hornGeo, hornMat);
+      horn.position.set(side * 0.38, capHeight + 0.18, 0);
+      horn.rotation.z = side * -0.82;
+      g.add(horn);
+    }
+    disposables.push(domeGeo, steelMat, hornGeo, hornMat);
+  } else if (style === 'cap-back') {
+    const crownGeo = new THREE.SphereGeometry(capRadius * 0.72, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const crownMat = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.65 });
+    const crown = new THREE.Mesh(crownGeo, crownMat);
+    crown.position.y = capHeight - 0.02;
+    g.add(crown);
+
+    const brimGeo = new THREE.CylinderGeometry(capRadius * 0.7, capRadius * 0.72, 0.032, 20, 1, false, -Math.PI * 0.35, Math.PI * 0.7);
+    const brimMat = new THREE.MeshStandardMaterial({ color: secondary, roughness: 0.55 });
+    const brim = new THREE.Mesh(brimGeo, brimMat);
+    brim.rotation.y = Math.PI;
+    brim.position.set(0, capHeight + 0.01, -0.16);
+    g.add(brim);
+    disposables.push(crownGeo, crownMat, brimGeo, brimMat);
+  } else if (style === 'headphones') {
+    const bandGeo = new THREE.TorusGeometry(capRadius * 0.92, 0.035, 10, 28, Math.PI);
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.65, roughness: 0.3 });
+    const band = new THREE.Mesh(bandGeo, frameMat);
+    band.position.y = capHeight + 0.04;
+    g.add(band);
+
+    const cupGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.08, 18);
+    const glowMat = new THREE.MeshStandardMaterial({ color: secondary, emissive: secondary, emissiveIntensity: 0.55, roughness: 0.25 });
+    for (const side of [-1, 1]) {
+      const cup = new THREE.Mesh(cupGeo, frameMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(side * (capRadius * 0.96), capHeight - 0.02, 0);
+      g.add(cup);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 20), glowMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(side * (capRadius * 1.04), capHeight - 0.02, 0);
+      g.add(ring);
+      disposables.push(ring.geometry);
+    }
+    disposables.push(bandGeo, frameMat, cupGeo, glowMat);
   }
 
   return { group: g, tails, halo };

@@ -87,6 +87,41 @@ export function createCapTopTexture(
     }
     ctx.closePath();
     ctx.fill();
+  } else if (pattern === 'hoops') {
+    ctx.fillStyle = secondary;
+    const hoopH = size / 6;
+    for (let i = 0; i < 6; i += 2) {
+      ctx.fillRect(0, i * hoopH, size, hoopH);
+    }
+  } else if (pattern === 'lightning') {
+    ctx.fillStyle = secondary;
+    ctx.beginPath();
+    ctx.moveTo(cx + 36, 0);
+    ctx.lineTo(cx - 58, cy + 16);
+    ctx.lineTo(cx - 6, cy + 16);
+    ctx.lineTo(cx - 42, size);
+    ctx.lineTo(cx + 66, cy - 18);
+    ctx.lineTo(cx + 12, cy - 18);
+    ctx.closePath();
+    ctx.fill();
+  } else if (pattern === 'checkered') {
+    ctx.fillStyle = secondary;
+    const cell = size / 6;
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        if ((r + c) % 2 === 0) {
+          ctx.fillRect(c * cell, r * cell, cell, cell);
+        }
+      }
+    }
+  } else if (pattern === 'halves-diag') {
+    ctx.fillStyle = secondary;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(size, 0);
+    ctx.lineTo(0, size);
+    ctx.closePath();
+    ctx.fill();
   }
   ctx.restore();
 
@@ -226,6 +261,41 @@ export function createBallTexture(style: BallStyle, maxAnisotropy = 8): THREE.Ca
         ctx.fill();
       }
     }
+  } else if (style === 'neon-futsal') {
+    ctx.fillStyle = '#0c1b33';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 8;
+    for (let x = 24; x < w; x += 64) {
+      ctx.beginPath();
+      ctx.arc(x, h / 2, 26, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#facc15';
+    for (let x = 56; x < w; x += 64) {
+      ctx.beginPath();
+      ctx.arc(x, h * 0.25, 10, 0, Math.PI * 2);
+      ctx.arc(x, h * 0.75, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style === 'magma-pro') {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#18181b');
+    grad.addColorStop(0.5, '#27272a');
+    grad.addColorStop(1, '#09090b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 7;
+    for (let i = 0; i < 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 64, 0);
+      ctx.bezierCurveTo(i * 64 + 32, h * 0.35, i * 64 - 24, h * 0.65, i * 64 + 16, h);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(0, h * 0.46, w, h * 0.08);
   } else {
     // cyber-grid
     ctx.fillStyle = '#090d16';
@@ -268,25 +338,44 @@ export function createPitchTexture(spec: ArenaSpec, maxAnisotropy = 8): THREE.Ca
   const scaleY = h / worldH;
 
   if (spec.id === 'futsal') {
-    // Warm lacquered maple hardwood planks
-    ctx.fillStyle = '#c88c4b';
+    // Pro Blue Futsal Court (dark navy outer apron + vibrant royal blue synthetic surface)
+    ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, w, h);
-    const plankH = 26;
-    for (let y = 0; y < h; y += plankH) {
-      const rowIdx = Math.floor(y / plankH);
-      for (let x = (rowIdx % 2) * -80; x < w; x += 180) {
-        const shade = ((rowIdx * 17 + x * 7) % 18) - 9;
-        ctx.fillStyle = `rgb(${202 + shade}, ${142 + shade}, ${76 + Math.floor(shade * 0.6)})`;
-        ctx.fillRect(x, y, 178, plankH - 2);
+
+    const padX = spec.halfLength * 0.96;
+    const padZ = spec.halfWidth * 0.94;
+    const innerX = toX(-padX);
+    const innerY = toY(-padZ);
+    const innerW = toX(padX) - innerX;
+    const innerH = toY(padZ) - innerY;
+
+    const courtGrad = ctx.createLinearGradient(innerX, innerY, innerX + innerW, innerY + innerH);
+    courtGrad.addColorStop(0, '#1d4ed8');
+    courtGrad.addColorStop(0.5, '#2563eb');
+    courtGrad.addColorStop(1, '#1e40af');
+    ctx.fillStyle = courtGrad;
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+
+    // Subtle matte court tile bands
+    const bands = 12;
+    const bw = innerW / bands;
+    for (let i = 0; i < bands; i++) {
+      if (i % 2 === 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+        ctx.fillRect(innerX + i * bw, innerY, bw, innerH);
       }
-      ctx.fillStyle = 'rgba(85, 48, 18, 0.18)';
-      ctx.fillRect(0, y + plankH - 2, w, 2);
     }
-    // Futsal blue outer apron & center emblem
-    ctx.fillStyle = 'rgba(15, 76, 129, 0.88)';
+
+    // Center court emblem in deep cobalt & sky cyan ring
+    ctx.fillStyle = '#1e3a8a';
     ctx.beginPath();
-    ctx.arc(w / 2, h / 2, 3.0 * scaleX, 0, Math.PI * 2);
+    ctx.arc(w / 2, h / 2, 3.2 * scaleX, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 2.35 * scaleX, 0, Math.PI * 2);
+    ctx.stroke();
   } else if (spec.id === 'street') {
     // Dark textured asphalt
     ctx.fillStyle = '#202630';

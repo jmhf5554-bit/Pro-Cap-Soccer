@@ -2,19 +2,20 @@ import type { WebSocket } from 'ws';
 import type {
   ArenaId,
   ArenaSpec,
+  GoalCelebrationType,
   OnlinePlayerInfo,
   OnlineRoomState,
   OnlineRoomSummary,
   OnlineSnapshot,
   OnlineSnapshotPlayer,
   PlayerCustomization,
+  PlayerRole,
 } from '../src/types/game.ts';
-import { ARENA_SPECS } from '../src/types/game.ts';
+import { ARENA_SPECS, GOAL_CELEBRATION_TYPES } from '../src/types/game.ts';
 
 interface ClientInput {
   moveF: number;
   moveR: number;
-  sprint: boolean;
   aimYaw: number;
   aimPitch: number;
   curveBias: number;
@@ -37,7 +38,6 @@ interface ServerSimPlayer {
   vy: number;
   vz: number;
   yaw: number;
-  stamina: number;
   kickCooldown: number;
   spinAnim: number;
   custom: PlayerCustomization;
@@ -48,6 +48,7 @@ interface RoomClient {
   id: string;
   ws: WebSocket;
   team: 'home' | 'away';
+  role: PlayerRole;
   ready: boolean;
   custom: PlayerCustomization;
 }
@@ -70,9 +71,14 @@ interface Room {
   timeRemaining: number;
   isOvertime: boolean;
   goalTimer: number;
+  goalScorerId: string;
   goalScorerName: string;
   goalTeam: 'home' | 'away' | null;
+  goalCelebration: GoalCelebrationType;
+  celebrationCycle: number;
   lastTouchId: string;
+  ballOwnerId: string | null;
+  stealCooldown: number;
   lastShotKmh: number;
   lastSpinRpm: number;
   ball: { x: number; y: number; z: number; vx: number; vy: number; vz: number; spinY: number; radius: number };
@@ -99,7 +105,7 @@ export class RoomManager {
   private rooms = new Map<string, Room>();
   private clientToRoom = new Map<string, string>();
   private allSockets = new Map<string, WebSocket>();
-  private searchQueue: { clientId: string; ws: WebSocket; arena: ArenaId; custom: PlayerCustomization }[] = [];
+  private searchQueue: { clientId: string; ws: WebSocket; arena: ArenaId; role: PlayerRole; custom: PlayerCustomization }[] = [];
   private intervalId: NodeJS.Timeout | null = null;
   private nextClientSeq = 1;
 
@@ -162,12 +168,13 @@ export class RoomManager {
       this.leaveRoom(clientId);
       this.removeFromQueue(clientId);
       const custom = (msg.custom as PlayerCustomization) || DEFAULT_BOT_CUSTOM;
+      const requestedRole: PlayerRole = 'outfield';
       const requestedArena = (['futsal', 'street', 'stadium'].includes(String(msg.arena))
         ? String(msg.arena)
         : 'futsal') as ArenaId;
 
       // Look for another live player waiting in the matchmaking queue
-      let partner: { clientId: string; ws: WebSocket; arena: ArenaId; custom: PlayerCustomization } | undefined;
+      let partner: { clientId: string; ws: WebSocket; arena: ArenaId; role: PlayerRole; custom: PlayerCustomization } | undefined;
       while (this.searchQueue.length > 0) {
         const candidate = this.searchQueue.shift()!;
         if (candidate.clientId !== clientId && candidate.ws.readyState === 1) {
@@ -196,9 +203,14 @@ export class RoomManager {
           timeRemaining: 180,
           isOvertime: false,
           goalTimer: 0,
+          goalScorerId: '',
           goalScorerName: '',
           goalTeam: null,
+          goalCelebration: 'backflip',
+          celebrationCycle: 0,
           lastTouchId: '',
+          ballOwnerId: null,
+          stealCooldown: 0,
           lastShotKmh: 0,
           lastSpinRpm: 0,
           ball: {
@@ -218,6 +230,7 @@ export class RoomManager {
           id: partner.clientId,
           ws: partner.ws,
           team: 'home',
+          role: 'outfield',
           ready: true,
           custom: partner.custom,
         });
@@ -225,6 +238,7 @@ export class RoomManager {
           id: clientId,
           ws,
           team: 'away',
+          role: requestedRole,
           ready: true,
           custom,
         });
@@ -242,7 +256,7 @@ export class RoomManager {
       }
 
       // No opponent searching yet — wait in matchmaking queue until another player searches
-      this.searchQueue.push({ clientId, ws, arena: requestedArena, custom });
+      this.searchQueue.push({ clientId, ws, arena: requestedArena, role: requestedRole, custom });
       this.send(ws, { type: 'searching', searching: true, searchingCount: this.searchQueue.length });
       this.broadcastRoomsList();
       return;
@@ -276,19 +290,26 @@ export class RoomManager {
         timeRemaining: 180,
         isOvertime: false,
         goalTimer: 0,
+        goalScorerId: '',
         goalScorerName: '',
         goalTeam: null,
+        goalCelebration: 'backflip',
+        celebrationCycle: 0,
         lastTouchId: '',
+        ballOwnerId: null,
+        stealCooldown: 0,
         lastShotKmh: 0,
         lastSpinRpm: 0,
         ball: { x: 0, y: 0.28, z: 0, vx: 0, vy: 0, vz: 0, spinY: 0, radius: arena === 'futsal' ? 0.25 : 0.28 },
         simPlayers: [],
         pendingEvents: [],
       };
+      const requestedRole: PlayerRole = 'outfield';
       room.clients.set(clientId, {
         id: clientId,
         ws,
         team: 'home',
+        role: requestedRole,
         ready: true,
         custom,
       });
@@ -316,11 +337,13 @@ export class RoomManager {
       const awayCount = Array.from(room.clients.values()).filter((c) => c.team === 'away').length;
       const assignedTeam = awayCount < homeCount ? 'away' : 'home';
       const custom = (msg.custom as PlayerCustomization) || DEFAULT_BOT_CUSTOM;
+      const requestedRole: PlayerRole = 'outfield';
 
       room.clients.set(clientId, {
         id: clientId,
         ws,
         team: assignedTeam,
+        role: requestedRole,
         ready: true,
         custom,
       });
@@ -352,8 +375,22 @@ export class RoomManager {
       const countTarget = Array.from(room.clients.values()).filter((c) => c.team === nextTeam).length;
       if (countTarget < room.teamSize) {
         client.team = nextTeam;
+        client.role = 'outfield';
         this.broadcastRoomState(room);
       }
+      return;
+    }
+
+    if (type === 'update_custom' && msg.custom) {
+      client.custom = msg.custom as PlayerCustomization;
+      if (room.status === 'playing') {
+        const sp = room.simPlayers.find((p) => p.id === clientId);
+        if (sp) {
+          sp.custom = client.custom;
+          sp.name = (client.custom.name || '').trim() || 'CRAQUE';
+        }
+      }
+      this.broadcastRoomState(room);
       return;
     }
 
@@ -380,7 +417,6 @@ export class RoomManager {
       if (!payload) return;
       sp.input.moveF = clamp(Number(payload.moveF) || 0, -1, 1);
       sp.input.moveR = clamp(Number(payload.moveR) || 0, -1, 1);
-      sp.input.sprint = Boolean(payload.sprint);
       sp.input.aimYaw = Number.isFinite(Number(payload.aimYaw)) ? Number(payload.aimYaw) : sp.input.aimYaw;
       sp.input.aimPitch = clamp(Number(payload.aimPitch) || 0, -0.3, 0.5);
       sp.input.curveBias = clamp(Number(payload.curveBias) || 0, -1.2, 1.2);
@@ -399,29 +435,29 @@ export class RoomManager {
     team: 'home' | 'away',
     custom: PlayerCustomization,
   ): void {
-    // Prefer replacing a field bot on the same team, then keeper bot, else spawn a new player
+    const preferredBotIdx = room.simPlayers.findIndex((p) => p.team === team && p.isBot && !p.isKeeper);
     const botIdx =
-      room.simPlayers.findIndex((p) => p.team === team && p.isBot && !p.isKeeper) !== -1
-        ? room.simPlayers.findIndex((p) => p.team === team && p.isBot && !p.isKeeper)
+      preferredBotIdx !== -1
+        ? preferredBotIdx
         : room.simPlayers.findIndex((p) => p.team === team && p.isBot);
 
+    const safeName = (custom.name || '').trim() || 'CRAQUE';
     if (botIdx !== -1) {
       const bot = room.simPlayers[botIdx];
       bot.id = clientId;
-      bot.name = custom.name || 'JOGADOR';
+      bot.name = safeName;
       bot.isBot = false;
       bot.isKeeper = false;
       bot.custom = custom;
       bot.input = {
         moveF: 0,
         moveR: 0,
-        sprint: false,
         aimYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2,
         aimPitch: 0.1,
         curveBias: 0,
       };
     } else {
-      const sp = this.makeSimPlayer(clientId, custom.name || 'JOGADOR', team, false, false, custom);
+      const sp = this.makeSimPlayer(clientId, safeName, team, false, false, custom);
       sp.x = team === 'home' ? -5 : 5;
       sp.z = 0;
       room.simPlayers.push(sp);
@@ -496,6 +532,7 @@ export class RoomManager {
     const players: OnlinePlayerInfo[] = Array.from(r.clients.values()).map((c) => ({
       id: c.id,
       team: c.team,
+      role: c.role,
       ready: c.ready,
       isHost: c.id === r.hostId,
       custom: c.custom,
@@ -556,8 +593,11 @@ export class RoomManager {
     room.timeRemaining = 180;
     room.isOvertime = false;
     room.goalTimer = 0;
+    room.goalScorerId = '';
     room.goalScorerName = '';
     room.goalTeam = null;
+    room.ballOwnerId = null;
+    room.stealCooldown = 0;
     room.lastShotKmh = 0;
     room.lastSpinRpm = 0;
     room.ball = {
@@ -576,7 +616,10 @@ export class RoomManager {
     const awayHumans = Array.from(room.clients.values()).filter((c) => c.team === 'away');
 
     for (const c of homeHumans) {
-      room.simPlayers.push(this.makeSimPlayer(c.id, c.custom.name, 'home', false, false, c.custom));
+      const safeName = (c.custom.name || '').trim() || 'CRAQUE';
+      room.simPlayers.push(
+        this.makeSimPlayer(c.id, safeName, 'home', false, false, c.custom),
+      );
     }
     if (room.fillBots) {
       for (let i = homeHumans.length; i < room.teamSize; i++) {
@@ -594,7 +637,10 @@ export class RoomManager {
     }
 
     for (const c of awayHumans) {
-      room.simPlayers.push(this.makeSimPlayer(c.id, c.custom.name, 'away', false, false, c.custom));
+      const safeName = (c.custom.name || '').trim() || 'CRAQUE';
+      room.simPlayers.push(
+        this.makeSimPlayer(c.id, safeName, 'away', false, false, c.custom),
+      );
     }
     if (room.fillBots) {
       for (let i = awayHumans.length; i < room.teamSize; i++) {
@@ -636,15 +682,16 @@ export class RoomManager {
       vy: 0,
       vz: 0,
       yaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2,
-      stamina: 100,
       kickCooldown: 0,
       spinAnim: 0,
       custom,
-      input: { moveF: 0, moveR: 0, sprint: false, aimYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2, aimPitch: 0.1, curveBias: 0 },
+      input: { moveF: 0, moveR: 0, aimYaw: team === 'home' ? Math.PI / 2 : -Math.PI / 2, aimPitch: 0.1, curveBias: 0 },
     };
   }
 
   private resetKickoff(room: Room, spec: ArenaSpec): void {
+    room.ballOwnerId = null;
+    room.stealCooldown = 0;
     room.ball.x = 0;
     room.ball.y = room.ball.radius;
     room.ball.z = 0;
@@ -660,7 +707,7 @@ export class RoomManager {
       p.vy = 0;
       p.vz = 0;
       p.y = 0;
-      p.stamina = 100;
+      p.kickCooldown = 0;
       if (p.team === 'home') {
         p.yaw = Math.PI / 2;
         if (p.isKeeper) {
@@ -669,8 +716,8 @@ export class RoomManager {
         } else {
           p.x = -4.5 - hIdx * 2.5;
           p.z = hIdx === 0 ? 0 : (hIdx % 2 === 0 ? 1 : -1) * 4.2;
+          hIdx++;
         }
-        hIdx++;
       } else {
         p.yaw = -Math.PI / 2;
         if (p.isKeeper) {
@@ -679,8 +726,8 @@ export class RoomManager {
         } else {
           p.x = 4.5 + aIdx * 2.5;
           p.z = aIdx === 0 ? 0 : (aIdx % 2 === 0 ? -1 : 1) * 4.2;
+          aIdx++;
         }
-        aIdx++;
       }
     }
   }
@@ -700,8 +747,11 @@ export class RoomManager {
           scoreAway: room.scoreAway,
           timeRemaining: room.timeRemaining,
           isOvertime: room.isOvertime,
+          goalScorerId: room.goalScorerId,
           goalScorerName: room.goalScorerName,
           goalTeam: room.goalTeam,
+          goalCelebration: room.goalCelebration,
+          ballOwnerId: room.ballOwnerId,
           ball: {
             x: room.ball.x,
             y: room.ball.y,
@@ -723,7 +773,6 @@ export class RoomManager {
             vx: p.vx,
             vz: p.vz,
             yaw: p.yaw,
-            stamina: p.stamina,
             spinAnim: p.spinAnim,
             custom: p.custom,
           })),
@@ -748,10 +797,27 @@ export class RoomManager {
       room.ball.x += room.ball.vx * dt;
       room.ball.z += room.ball.vz * dt;
       room.ball.y = Math.max(room.ball.radius, room.ball.y - 4 * dt);
-      for (const p of room.simPlayers) {
-        if (p.name === room.goalScorerName) {
+      const t = 2.0 - room.goalTimer;
+      for (let i = 0; i < room.simPlayers.length; i++) {
+        const p = room.simPlayers[i];
+        const isScorer = room.goalScorerId
+          ? p.id === room.goalScorerId
+          : p.name === room.goalScorerName && p.team === room.goalTeam;
+        if (isScorer) {
           p.spinAnim += dt * 14;
-          p.y = Math.abs(Math.sin(room.goalTimer * 9)) * 0.75;
+          if (room.goalCelebration === 'airplane' || room.goalCelebration === 'knee-slide') {
+            p.x = clamp(p.x + Math.sin(p.yaw) * dt * 4.2, -spec.halfLength + 1, spec.halfLength - 1);
+            p.z = clamp(p.z + Math.cos(p.yaw) * dt * 4.2, -spec.halfWidth + 1, spec.halfWidth - 1);
+            p.y = room.goalCelebration === 'airplane' ? 0.28 + Math.sin(t * 5) * 0.12 : 0.04;
+          } else if (room.goalCelebration === 'champion-leap') {
+            p.y = Math.abs(Math.sin(t * 4.6)) * 1.3;
+          } else if (room.goalCelebration === 'tornado') {
+            p.y = 0.3 + Math.abs(Math.sin(t * 5)) * 0.4;
+          } else {
+            p.y = Math.abs(Math.sin(t * 8.5)) * 0.95;
+          }
+        } else if (p.team === room.goalTeam) {
+          p.y = Math.abs(Math.sin(t * 8 + i)) * 0.55;
         }
       }
       room.goalTimer -= dt;
@@ -762,6 +828,7 @@ export class RoomManager {
           return;
         }
         room.phase = 'playing';
+        room.goalScorerId = '';
         room.goalTeam = null;
         for (const p of room.simPlayers) p.spinAnim = 0;
         this.resetKickoff(room, spec);
@@ -791,7 +858,7 @@ export class RoomManager {
       if (p.isBot) {
         this.stepBot(room, p, spec, dt);
       } else {
-        this.stepHumanInput(room, p, dt);
+        this.stepHumanInput(room, p, spec, dt);
       }
     }
 
@@ -831,7 +898,7 @@ export class RoomManager {
     this.stepBall(room, spec, dt);
   }
 
-  private stepHumanInput(room: Room, p: ServerSimPlayer, dt: number): void {
+  private stepHumanInput(room: Room, p: ServerSimPlayer, spec: ArenaSpec, dt: number): void {
     const inp = p.input;
     const fx = Math.sin(inp.aimYaw);
     const fz = Math.cos(inp.aimYaw);
@@ -843,11 +910,8 @@ export class RoomManager {
       if (p.y <= 0.04) p.vy = 6.9;
     }
 
-    const sprinting = inp.sprint && p.stamina > 3 && (inp.moveF !== 0 || inp.moveR !== 0);
-    if (sprinting) p.stamina = Math.max(0, p.stamina - dt * 28);
-    else p.stamina = Math.min(100, p.stamina + dt * 18);
-
-    const maxSpd = sprinting ? 12.6 : 8.7;
+    const inputMag = Math.min(1, Math.hypot(inp.moveF, inp.moveR));
+    const maxSpd = 9.8 * (inputMag > 0.05 ? Math.max(0.35, inputMag) : 1);
     const mx = fx * inp.moveF + rx * inp.moveR;
     const mz = fz * inp.moveF + rz * inp.moveR;
     const mLen = Math.hypot(mx, mz);
@@ -863,14 +927,25 @@ export class RoomManager {
       p.yaw = dampAngle(p.yaw, inp.aimYaw, 8, dt);
     }
 
+    const reach = 1.9;
+    const yReach = 1.85;
+
+    const hasBall = room.ballOwnerId === p.id;
     const distBall = Math.hypot(room.ball.x - p.x, room.ball.z - p.z);
     if (inp.pass) {
       inp.pass = false;
-      if (distBall < 1.85 && room.ball.y < 1.5) {
+      if (hasBall || (distBall < reach && room.ball.y < yReach)) {
+        room.ballOwnerId = null;
+        room.stealCooldown = 0.25;
+        if (hasBall) {
+          room.ball.x = p.x + fx * 0.76;
+          room.ball.z = p.z + fz * 0.76;
+        }
         room.ball.vx = fx * 16.5;
         room.ball.vy = 1.8;
         room.ball.vz = fz * 16.5;
         room.ball.spinY = 0;
+        p.kickCooldown = 0.28;
         room.lastTouchId = p.id;
         room.lastShotKmh = Math.round(Math.hypot(room.ball.vx, room.ball.vz) * 3.85);
         room.lastSpinRpm = 0;
@@ -880,11 +955,18 @@ export class RoomManager {
 
     if (inp.chip) {
       inp.chip = false;
-      if (distBall < 1.85 && room.ball.y < 1.6) {
+      if (hasBall || (distBall < reach && room.ball.y < yReach)) {
+        room.ballOwnerId = null;
+        room.stealCooldown = 0.25;
+        if (hasBall) {
+          room.ball.x = p.x + fx * 0.76;
+          room.ball.z = p.z + fz * 0.76;
+        }
         room.ball.vx = fx * 13.8 + p.vx * 0.2;
         room.ball.vy = 9.8;
         room.ball.vz = fz * 13.8 + p.vz * 0.2;
         room.ball.spinY = inp.curveBias * 2.2;
+        p.kickCooldown = 0.28;
         room.lastTouchId = p.id;
         room.lastShotKmh = Math.round(Math.hypot(room.ball.vx, room.ball.vy, room.ball.vz) * 3.85);
         room.lastSpinRpm = Math.round(Math.abs(room.ball.spinY) * 95);
@@ -895,7 +977,13 @@ export class RoomManager {
     if (inp.shootPower && inp.shootPower > 0) {
       const power = inp.shootPower;
       inp.shootPower = 0;
-      if (distBall < 1.9 && room.ball.y < 1.9) {
+      if (hasBall || (distBall < reach && room.ball.y < yReach)) {
+        room.ballOwnerId = null;
+        room.stealCooldown = 0.28;
+        if (hasBall) {
+          room.ball.x = p.x + fx * 0.76;
+          room.ball.z = p.z + fz * 0.76;
+        }
         const isVolley = p.y > 0.15 || room.ball.y > 0.65;
         const spd = (isVolley ? 25.5 : 22.0) * (0.55 + power * 0.65);
         const loft = isVolley ? 1.8 + power * 2.2 : 2.2 + power * 5.8 + Math.max(0, -inp.aimPitch) * 5;
@@ -903,6 +991,7 @@ export class RoomManager {
         room.ball.vy = loft;
         room.ball.vz = fz * spd + p.vz * 0.25;
         room.ball.spinY = clamp(inp.curveBias - inp.moveR * 0.75, -1.2, 1.2) * (3.5 + power * 5.5);
+        p.kickCooldown = 0.28;
         room.lastTouchId = p.id;
         room.lastShotKmh = Math.round(Math.hypot(room.ball.vx, room.ball.vy, room.ball.vz) * 3.85);
         room.lastSpinRpm = Math.round(Math.abs(room.ball.spinY) * 95);
@@ -911,48 +1000,105 @@ export class RoomManager {
     }
   }
 
+  private kickClearAsKeeper(room: Room, spec: ArenaSpec, p: ServerSimPlayer, clearDirX: number): void {
+    room.ballOwnerId = null;
+    room.stealCooldown = 0.32;
+    let targetZ = (p.z >= 0 ? -1 : 1) * (spec.halfWidth * 0.35);
+    for (const mate of room.simPlayers) {
+      if (mate.team === p.team && mate.id !== p.id) {
+        targetZ = clamp(mate.z * 0.75, -spec.halfWidth * 0.65, spec.halfWidth * 0.65);
+        break;
+      }
+    }
+    const dxC = clearDirX * 16;
+    const dzC = targetZ - room.ball.z;
+    const lenC = Math.hypot(dxC, dzC) || 1;
+    const clearPower = 20.5;
+    room.ball.x = p.x + clearDirX * (room.ball.radius + 0.65);
+    room.ball.vx = (dxC / lenC) * clearPower;
+    room.ball.vy = 5.4;
+    room.ball.vz = (dzC / lenC) * clearPower;
+    room.ball.spinY = (Math.random() - 0.5) * 2.4;
+    p.kickCooldown = 0.65;
+    p.yaw = clearDirX > 0 ? Math.PI / 2 : -Math.PI / 2;
+    room.lastTouchId = p.id;
+    room.lastShotKmh = Math.round(Math.hypot(room.ball.vx, room.ball.vy, room.ball.vz) * 3.85);
+    room.lastSpinRpm = Math.round(Math.abs(room.ball.spinY) * 95);
+    room.pendingEvents.push({ kind: 'kick', power: 0.78, spin: room.ball.spinY });
+  }
+
   private stepBot(room: Room, p: ServerSimPlayer, spec: ArenaSpec, dt: number): void {
     const oppGoalX = p.team === 'home' ? spec.halfLength : -spec.halfLength;
     const ownGoalX = -oppGoalX;
+    const clearDirX = p.team === 'home' ? 1 : -1;
     let tx = p.x;
     let tz = p.z;
 
     if (p.isKeeper) {
-      tx = p.team === 'home' ? -spec.halfLength + 1.5 : spec.halfLength - 1.5;
-      tz = clamp(room.ball.z * 0.65, -spec.goalWidth * 0.42, spec.goalWidth * 0.42);
-      if (Math.abs(room.ball.x - ownGoalX) < 6 && Math.abs(room.ball.z) < spec.goalWidth * 0.7) {
+      const boxDepth = Math.min(7.5, Math.max(5.5, spec.halfLength * 0.28));
+      const boxHalfZ = spec.goalWidth * 0.9;
+      const ballInKeeperBox =
+        Math.abs(room.ball.x - ownGoalX) <= boxDepth &&
+        Math.abs(room.ball.z) <= boxHalfZ &&
+        room.ball.y < spec.goalHeight + 1.4;
+
+      tx = p.team === 'home' ? -spec.halfLength + 1.55 : spec.halfLength - 1.55;
+      tz = clamp(room.ball.z * 0.68, -spec.goalWidth * 0.44, spec.goalWidth * 0.44);
+      if (ballInKeeperBox && p.kickCooldown <= 0) {
         tx = room.ball.x;
         tz = room.ball.z;
       }
-      if (Math.hypot(room.ball.x - p.x, room.ball.z - p.z) < 1.35 && p.kickCooldown <= 0) {
-        room.ball.vx = (p.team === 'home' ? 1 : -1) * 18;
-        room.ball.vy = 4.5;
-        room.ball.vz = (Math.random() - 0.5) * 9;
-        p.kickCooldown = 0.55;
-        room.lastTouchId = p.id;
-        room.pendingEvents.push({ kind: 'kick', power: 0.6, spin: 0 });
+
+      const distXZ = Math.hypot(room.ball.x - p.x, room.ball.z - p.z);
+      if (
+        ((ballInKeeperBox && distXZ < 1.65 && room.ball.y < 2.15) ||
+          (distXZ < 1.45 && room.ball.y < 1.85)) &&
+        p.kickCooldown <= 0
+      ) {
+        this.kickClearAsKeeper(room, spec, p, clearDirX);
+        return;
       }
     } else {
-      tx = room.ball.x;
-      tz = room.ball.z;
-      const dist = Math.hypot(room.ball.x - p.x, room.ball.z - p.z);
-      if (dist < 1.3 && p.kickCooldown <= 0 && room.ball.y < 1.3) {
-        const dx = oppGoalX - room.ball.x;
-        const dz = (Math.random() - 0.5) * (spec.goalWidth * 0.65) - room.ball.z;
-        const len = Math.hypot(dx, dz) || 1;
-        room.ball.vx = (dx / len) * 16.5;
-        room.ball.vy = 2.4;
-        room.ball.vz = (dz / len) * 16.5;
-        p.kickCooldown = 0.6;
-        room.lastTouchId = p.id;
-        room.pendingEvents.push({ kind: 'kick', power: 0.6, spin: 0 });
+      const botHasBall = room.ballOwnerId === p.id;
+      if (botHasBall) {
+        tx = oppGoalX;
+        tz = Math.sin(room.tickCount * 0.04 + p.x) * (spec.goalWidth * 0.35);
+        const distOpp = Math.hypot(oppGoalX - p.x, p.z);
+        if ((distOpp < spec.halfLength * 0.75 || Math.random() < 0.015) && p.kickCooldown <= 0) {
+          room.ballOwnerId = null;
+          room.stealCooldown = 0.28;
+          const dxS = oppGoalX - room.ball.x;
+          const dzS = (Math.random() - 0.5) * (spec.goalWidth * 0.65) - room.ball.z;
+          const lenS = Math.hypot(dxS, dzS) || 1;
+          room.ball.vx = (dxS / lenS) * 16.5;
+          room.ball.vy = 2.4;
+          room.ball.vz = (dzS / lenS) * 16.5;
+          p.kickCooldown = 0.6;
+          room.lastTouchId = p.id;
+          room.pendingEvents.push({ kind: 'kick', power: 0.6, spin: 0 });
+        }
+      } else {
+        tx = room.ball.x;
+        tz = room.ball.z;
+        const dist = Math.hypot(room.ball.x - p.x, room.ball.z - p.z);
+        if (dist < 1.3 && p.kickCooldown <= 0 && room.ball.y < 1.3 && !room.ballOwnerId) {
+          const dx = oppGoalX - room.ball.x;
+          const dz = (Math.random() - 0.5) * (spec.goalWidth * 0.65) - room.ball.z;
+          const len = Math.hypot(dx, dz) || 1;
+          room.ball.vx = (dx / len) * 16.5;
+          room.ball.vy = 2.4;
+          room.ball.vz = (dz / len) * 16.5;
+          p.kickCooldown = 0.6;
+          room.lastTouchId = p.id;
+          room.pendingEvents.push({ kind: 'kick', power: 0.6, spin: 0 });
+        }
       }
     }
 
     const dx = tx - p.x;
     const dz = tz - p.z;
     const d = Math.hypot(dx, dz);
-    const spd = p.isKeeper ? 7.2 : 7.0;
+    const spd = p.isKeeper ? 9.2 : 8.0;
     if (d > 0.25) {
       p.vx = damp(p.vx, (dx / d) * spd, 8, dt);
       p.vz = damp(p.vz, (dz / d) * spd, 8, dt);
@@ -964,8 +1110,68 @@ export class RoomManager {
   }
 
   private stepBall(room: Room, spec: ArenaSpec, dt: number): void {
+    room.stealCooldown = Math.max(0, room.stealCooldown - dt);
     const b = room.ball;
     const r = b.radius;
+
+    // Active ball control / dribble tether
+    if (room.ballOwnerId) {
+      let owner = room.simPlayers.find((p) => p.id === room.ballOwnerId);
+      if (!owner || owner.isKeeper || owner.kickCooldown > 0 || owner.y > 0.55) {
+        room.ballOwnerId = null;
+      } else {
+        if (room.stealCooldown <= 0) {
+          for (const other of room.simPlayers) {
+            if (other.team !== owner.team && other.kickCooldown <= 0 && other.y < 0.6) {
+              const distBall = Math.hypot(b.x - other.x, b.z - other.z);
+              const distOwner = Math.hypot(owner.x - other.x, owner.z - other.z);
+              if (other.isKeeper) {
+                if (distBall < 1.45 || distOwner < 1.45) {
+                  this.kickClearAsKeeper(room, spec, other, other.team === 'home' ? 1 : -1);
+                  return;
+                }
+              } else if (distBall < 1.05 || distOwner < 1.12) {
+                room.ballOwnerId = other.id;
+                room.stealCooldown = 0.36;
+                room.lastTouchId = other.id;
+                room.pendingEvents.push({ kind: 'bounce' });
+                owner = other;
+                break;
+              }
+            }
+          }
+        }
+
+        const carryDist = r + 0.54;
+        const rawX = owner.x + Math.sin(owner.yaw) * carryDist;
+        const rawZ = owner.z + Math.cos(owner.yaw) * carryDist;
+        const halfG = spec.goalWidth / 2;
+        const inGoalOpening = Math.abs(rawZ) < halfG - r * 0.25;
+        const targetX = inGoalOpening ? rawX : clamp(rawX, -spec.halfLength + r, spec.halfLength - r);
+        const targetZ = clamp(rawZ, -spec.halfWidth + r, spec.halfWidth - r);
+        b.x = damp(b.x, targetX, 24, dt);
+        b.z = damp(b.z, targetZ, 24, dt);
+        b.y = damp(b.y, r, 22, dt);
+        b.vx = owner.vx;
+        b.vy = 0;
+        b.vz = owner.vz;
+        b.spinY = 0;
+        room.lastTouchId = owner.id;
+
+        if (inGoalOpening && b.y < spec.goalHeight) {
+          if (b.x > spec.halfLength + r * 0.5) {
+            this.triggerGoal(room, 'home');
+            return;
+          }
+          if (b.x < -spec.halfLength - r * 0.5) {
+            this.triggerGoal(room, 'away');
+            return;
+          }
+        }
+        return;
+      }
+    }
+
     b.vy -= 18.5 * dt;
 
     if (Math.abs(b.spinY) > 0.05) {
@@ -996,13 +1202,25 @@ export class RoomManager {
       }
     }
 
-    // Player-ball contact
+    // Player-ball control capture or contact
     for (const p of room.simPlayers) {
       const dx = b.x - p.x;
       const dy = b.y - (p.y + 0.24);
       const dz = b.z - p.z;
       const dist = Math.hypot(dx, dy, dz);
       const minD = r + 0.54;
+      if (p.isKeeper) {
+        if (p.kickCooldown <= 0 && b.y < 2.1 && dist < minD + 0.55) {
+          this.kickClearAsKeeper(room, spec, p, p.team === 'home' ? 1 : -1);
+          break;
+        }
+      } else if (p.kickCooldown <= 0 && p.y < 0.45 && b.y < 1.05 && dist < minD + 0.16) {
+        room.ballOwnerId = p.id;
+        room.stealCooldown = 0.28;
+        room.lastTouchId = p.id;
+        room.pendingEvents.push({ kind: 'bounce' });
+        break;
+      }
       if (dist < minD && dist > 0.001) {
         const nx = dx / dist;
         const ny = dy / dist;
@@ -1110,11 +1328,16 @@ export class RoomManager {
   }
 
   private triggerGoal(room: Room, team: 'home' | 'away'): void {
+    room.ballOwnerId = null;
+    room.stealCooldown = 0;
     if (team === 'home') room.scoreHome++;
     else room.scoreAway++;
     const scorer = room.simPlayers.find((p) => p.id === room.lastTouchId);
+    room.goalScorerId = scorer ? scorer.id : '';
     room.goalScorerName = scorer ? scorer.name : team === 'home' ? 'TIME AZUL' : 'TIME VERMELHO';
     room.goalTeam = team;
+    room.goalCelebration = GOAL_CELEBRATION_TYPES[room.celebrationCycle % GOAL_CELEBRATION_TYPES.length];
+    room.celebrationCycle++;
     room.phase = 'goal';
     room.goalTimer = 2.0;
     room.pendingEvents.push({ kind: 'goal' });

@@ -21,13 +21,13 @@ export const CupModal: React.FC<CupModalProps> = ({
   const currentRound = !isChampion ? CUP_ROUNDS[cup.roundIndex] : null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090d14]/90 p-4">
-      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-white/12 bg-[#101724] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090d14]/90 p-2 sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-white/12 bg-[#101724] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-3">
-            <Trophy className="h-5 w-5 text-amber-400" />
+            <Trophy className="h-5 w-5 text-amber-400 shrink-0" />
             <div>
-              <h2 className="font-display text-2xl font-bold text-white">Copa Mundial de Tampinhas</h2>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">Copa Mundial de Tampinhas</h2>
               <p className="text-xs text-slate-400">
                 3 fases eliminatórias · Taças conquistadas:{' '}
                 <strong className="font-mono-num text-amber-400">{cupsWon}</strong>
@@ -38,13 +38,13 @@ export const CupModal: React.FC<CupModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar Copa"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-5 p-6">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6">
           {/* Bracket Progression */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {CUP_ROUNDS.map((round, idx) => {

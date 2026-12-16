@@ -2,13 +2,43 @@ export type ArenaId = 'training' | 'futsal' | 'street' | 'stadium';
 
 export type CameraMode = 'pro' | 'pro-ballcam' | 'broadcast' | 'overhead';
 
+export type PlayerRole = 'outfield' | 'keeper';
+
+export type GoalCelebrationType =
+  | 'backflip'
+  | 'airplane'
+  | 'tornado'
+  | 'knee-slide'
+  | 'champion-leap'
+  | 'team-party';
+
+export const GOAL_CELEBRATION_TYPES: GoalCelebrationType[] = [
+  'backflip',
+  'airplane',
+  'tornado',
+  'knee-slide',
+  'champion-leap',
+  'team-party',
+];
+
+export const GOAL_CELEBRATION_LABELS: Record<GoalCelebrationType, string> = {
+  backflip: 'Mortal Duplo',
+  airplane: 'Aviãozinho',
+  tornado: 'Giro Tornado 360°',
+  'knee-slide': 'Carrinho Comemorativo',
+  'champion-leap': 'Salto do Campeão',
+  'team-party': 'Festa em Equipe',
+};
+
 export type CapStyle =
   | 'bottle-ribbed'
   | 'chrome-pro'
   | 'carbon-matte'
   | 'gold-royal'
   | 'neon-tech'
-  | 'wood-craft';
+  | 'wood-craft'
+  | 'emerald-crystal'
+  | 'obsidian-flame';
 
 export type JerseyPattern =
   | 'solid'
@@ -16,7 +46,11 @@ export type JerseyPattern =
   | 'sash'
   | 'split'
   | 'chevron'
-  | 'star';
+  | 'star'
+  | 'hoops'
+  | 'lightning'
+  | 'checkered'
+  | 'halves-diag';
 
 export type GlassesStyle =
   | 'none'
@@ -26,7 +60,10 @@ export type GlassesStyle =
   | 'retro-round'
   | 'pixel-thug'
   | 'star-pop'
-  | 'ski-pro';
+  | 'ski-pro'
+  | 'monocle'
+  | 'laser-x'
+  | 'cat-eye';
 
 export type HatStyle =
   | 'none'
@@ -34,7 +71,11 @@ export type HatStyle =
   | 'headband'
   | 'crown'
   | 'beanie'
-  | 'halo';
+  | 'halo'
+  | 'top-hat'
+  | 'viking'
+  | 'cap-back'
+  | 'headphones';
 
 export type TrailStyle =
   | 'none'
@@ -49,7 +90,9 @@ export type BallStyle =
   | 'futsal-pro'
   | 'street-graffiti'
   | 'gold-champions'
-  | 'cyber-grid';
+  | 'cyber-grid'
+  | 'neon-futsal'
+  | 'magma-pro';
 
 export type TrainingDrill = 'free' | 'targets' | 'pass-machine' | 'free-kick';
 
@@ -84,6 +127,7 @@ export interface MatchSettings {
   teamSize: 1 | 2 | 3 | 4;
   durationSec: number;
   difficulty: Difficulty;
+  playerRole: PlayerRole;
 }
 
 export interface RadarPlayerDot {
@@ -145,6 +189,7 @@ export const CUP_ROUNDS: CupOpponent[] = [
 export interface OnlinePlayerInfo {
   id: string;
   team: 'home' | 'away';
+  role: PlayerRole;
   ready: boolean;
   isHost: boolean;
   custom: PlayerCustomization;
@@ -178,7 +223,6 @@ export interface OnlineSnapshotPlayer {
   vx: number;
   vz: number;
   yaw: number;
-  stamina: number;
   spinAnim: number;
   custom: PlayerCustomization;
 }
@@ -190,11 +234,14 @@ export interface OnlineSnapshot {
   scoreAway: number;
   timeRemaining: number;
   isOvertime: boolean;
+  goalScorerId?: string;
   goalScorerName: string;
   goalTeam: 'home' | 'away' | null;
+  goalCelebration?: GoalCelebrationType;
+  ballOwnerId?: string | null;
   ball: { x: number; y: number; z: number; vx: number; vy: number; vz: number; spinY: number };
   players: OnlineSnapshotPlayer[];
-  events?: { kind: 'kick' | 'bounce' | 'post' | 'whistle' | 'goal'; power?: number; spin?: number }[];
+  events?: { kind: 'kick' | 'bounce' | 'post' | 'whistle' | 'goal' | 'catch'; power?: number; spin?: number }[];
   lastShotKmh: number;
   lastSpinRpm: number;
 }
@@ -227,13 +274,14 @@ export interface HudState {
   scoreAway: number;
   timeRemaining: number;
   isOvertime: boolean;
-  stamina: number;
   shotCharge: number;
   curveInput: number;
   lastShotKmh: number;
   lastSpinRpm: number;
   goalScorerName: string;
   goalTeam: 'home' | 'away' | null;
+  goalCelebration?: GoalCelebrationType;
+  hasBallControl: boolean;
   trainingDrill: TrainingDrill;
   trainingScore: number;
   pointerLocked: boolean;
@@ -270,9 +318,9 @@ export const ARENA_SPECS: Record<ArenaId, ArenaSpec> = {
   futsal: {
     id: 'futsal',
     name: 'Quadra Futsal Pro',
-    subtitle: 'Piso Madeira · Tabelas na Parede',
+    subtitle: 'Quadra Azul Pro · Tabelas na Parede',
     description:
-      'Quadra indoor rápida em madeira envernizada com tabelas acrílicas e bola pesada de controle milimétrico.',
+      'Quadra indoor rápida em piso azul oficial com tabelas acrílicas e bola pesada de controle milimétrico.',
     halfLength: 22,
     halfWidth: 13.5,
     goalWidth: 4.4,
@@ -283,7 +331,7 @@ export const ARENA_SPECS: Record<ArenaId, ArenaSpec> = {
     wallRestitution: 0.82,
     groundFriction: 0.989,
     ballRestitution: 0.62,
-    skyColor: '#111824',
+    skyColor: '#0e1726',
     fogDensity: 0.005,
     defaultTeamSize: 3,
   },
@@ -360,6 +408,8 @@ export const CAP_STYLE_OPTIONS: { id: CapStyle; label: string; desc: string }[] 
   { id: 'gold-royal', label: 'Ouro Real', desc: 'Liga dourada polida de campeão' },
   { id: 'neon-tech', label: 'Neon Tech', desc: 'Anel luminoso futurista' },
   { id: 'wood-craft', label: 'Madeira Retrô', desc: 'Botão artesanal envernizado' },
+  { id: 'emerald-crystal', label: 'Cristal Esmeralda', desc: 'Acabamento vítreo translúcido brilhante' },
+  { id: 'obsidian-flame', label: 'Obsidiana Flame', desc: 'Aço escuro com núcleo incandescente' },
 ];
 
 export const PATTERN_OPTIONS: { id: JerseyPattern; label: string }[] = [
@@ -369,6 +419,10 @@ export const PATTERN_OPTIONS: { id: JerseyPattern; label: string }[] = [
   { id: 'split', label: 'Bicolor' },
   { id: 'chevron', label: 'Chevron V' },
   { id: 'star', label: 'Estrela Central' },
+  { id: 'hoops', label: 'Faixas Horizontais' },
+  { id: 'lightning', label: 'Raio Turbo' },
+  { id: 'checkered', label: 'Xadrez' },
+  { id: 'halves-diag', label: 'Diagonal Dupla' },
 ];
 
 export const GLASSES_OPTIONS: { id: GlassesStyle; label: string }[] = [
@@ -380,6 +434,9 @@ export const GLASSES_OPTIONS: { id: GlassesStyle; label: string }[] = [
   { id: 'pixel-thug', label: 'Pixel 8-Bit' },
   { id: 'star-pop', label: 'Estrela Pop' },
   { id: 'ski-pro', label: 'Goggles Sport' },
+  { id: 'monocle', label: 'Monóculo Real' },
+  { id: 'laser-x', label: 'Visor Laser X' },
+  { id: 'cat-eye', label: 'Cat-Eye Retrô' },
 ];
 
 export const HAT_OPTIONS: { id: HatStyle; label: string }[] = [
@@ -389,6 +446,10 @@ export const HAT_OPTIONS: { id: HatStyle; label: string }[] = [
   { id: 'crown', label: 'Coroa Dourada' },
   { id: 'beanie', label: 'Gorro Street' },
   { id: 'halo', label: 'Auréola Tech' },
+  { id: 'top-hat', label: 'Cartola Clássica' },
+  { id: 'viking', label: 'Elmo Viking' },
+  { id: 'cap-back', label: 'Boné Pra Trás' },
+  { id: 'headphones', label: 'Headset Pro' },
 ];
 
 export const TRAIL_OPTIONS: { id: TrailStyle; label: string; color: string }[] = [
@@ -406,17 +467,25 @@ export const BALL_OPTIONS: { id: BallStyle; label: string }[] = [
   { id: 'street-graffiti', label: 'Street Grafite' },
   { id: 'gold-champions', label: 'Ouro Mundial' },
   { id: 'cyber-grid', label: 'Cyber Matrix' },
+  { id: 'neon-futsal', label: 'Futsal Neon Azul' },
+  { id: 'magma-pro', label: 'Magma Vulcan' },
 ];
 
 export const COLOR_PALETTE = [
   '#0ea5e9',
+  '#1e3a8a',
+  '#6366f1',
   '#ef4444',
+  '#9f1239',
   '#facc15',
+  '#d97706',
   '#10b981',
+  '#84cc16',
+  '#14b8a6',
   '#f97316',
   '#8b5cf6',
   '#ec4899',
   '#f8fafc',
+  '#475569',
   '#0f172a',
-  '#14b8a6',
 ];

@@ -47,7 +47,7 @@ export function buildArena(
   const surroundGeo = new THREE.PlaneGeometry(260, 260);
   const surroundColor =
     spec.id === 'futsal'
-      ? '#162032'
+      ? '#0b1322'
       : spec.id === 'street'
         ? '#141821'
         : spec.id === 'training'

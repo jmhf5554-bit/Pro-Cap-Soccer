@@ -70,6 +70,7 @@ export default function App() {
       teamSize: 3,
       durationSec: 180,
       difficulty: 'pro',
+      playerRole: 'outfield',
     }),
   );
   const [cup, setCup] = useState<CupProgress>(() =>
@@ -105,13 +106,14 @@ export default function App() {
     scoreAway: 0,
     timeRemaining: settings.durationSec,
     isOvertime: false,
-    stamina: 100,
     shotCharge: 0,
     curveInput: 0,
     lastShotKmh: 0,
     lastSpinRpm: 0,
     goalScorerName: '',
     goalTeam: null,
+    goalCelebration: 'backflip',
+    hasBallControl: false,
     trainingDrill: 'free',
     trainingScore: 0,
     pointerLocked: false,
@@ -179,7 +181,7 @@ export default function App() {
           const req = pendingQuickMatchRef.current;
           pendingQuickMatchRef.current = null;
           setSearching(true);
-          sendWs({ type: 'find_match', arena: req.arena, custom: req.custom });
+          sendWs({ type: 'find_match', arena: req.arena, role: 'outfield', custom: req.custom });
         }
       } else if (type === 'rooms_list') {
         setOnlineRooms((msg.rooms as OnlineRoomSummary[]) || []);
@@ -291,6 +293,7 @@ export default function App() {
     });
 
     engineRef.current = engine;
+    engine.setTouchActive(touchEnabled);
     return () => {
       engine.dispose();
       engineRef.current = null;
@@ -301,10 +304,21 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    engineRef.current?.setTouchActive(touchEnabled);
+  }, [touchEnabled]);
+
   const handleCustomizationChange = (next: PlayerCustomization) => {
     setCustomization(next);
     localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(next));
     engineRef.current?.updateCustomization(next);
+    if (currentRoom) {
+      sendWs({ type: 'update_custom', custom: next });
+    }
+  };
+
+  const handlePlayerNameChange = (name: string) => {
+    handleCustomizationChange({ ...customization, name });
   };
 
   const handleSelectArena = (arena: ArenaId) => {
@@ -330,6 +344,7 @@ export default function App() {
     }
     activeCupMatchRef.current = false;
     engineRef.current?.startMatch(settings);
+    engineRef.current?.requestCameraLock(touchEnabled);
   };
 
   const handleStartCupRound = () => {
@@ -350,9 +365,11 @@ export default function App() {
         teamSize: round.teamSize,
         durationSec: round.durationSec,
         difficulty: round.difficulty,
+        playerRole: 'outfield',
       },
       `${round.stageName} · vs ${round.clubName}`,
     );
+    engineRef.current?.requestCameraLock(touchEnabled);
   };
 
   const handleResetCup = () => {
@@ -373,7 +390,7 @@ export default function App() {
     setOnlineError(null);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && selfIdRef.current) {
       setSearching(true);
-      sendWs({ type: 'find_match', arena: targetArena, custom: customization });
+      sendWs({ type: 'find_match', arena: targetArena, role: 'outfield', custom: customization });
     } else {
       setSearching(true);
       pendingQuickMatchRef.current = { arena: targetArena, custom: customization };
@@ -415,7 +432,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#090d14]">
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#090d14]">
       {/* Isolated WebGL Viewport Container */}
       <div ref={canvasMountRef} className="fixed inset-0 z-0 h-full w-full" />
 
@@ -428,6 +445,7 @@ export default function App() {
           soundMuted={hud.soundMuted}
           onSelectArena={handleSelectArena}
           onChangeSettings={handleChangeSettings}
+          onChangePlayerName={handlePlayerNameChange}
           onStartMatch={handleStartMatch}
           onQuickMatchOnline={handleQuickMatchOnline}
           onOpenLocker={() => setLockerOpen(true)}
@@ -443,14 +461,16 @@ export default function App() {
           hud={hud}
           touchEnabled={touchEnabled}
           onToggleTouch={() => setTouchEnabled((v) => !v)}
-          onTouchMove={(f, r, s) => engineRef.current?.setTouchMove(f, r, s)}
+          onTouchMove={(f, r) => engineRef.current?.setTouchMove(f, r)}
           onTouchAimDelta={(dx, dy) => engineRef.current?.addTouchAim(dx, dy)}
           onTouchShootChange={(pressed) => engineRef.current?.setTouchShoot(pressed)}
           onTouchChip={() => engineRef.current?.triggerTouchChip()}
           onTouchPass={() => engineRef.current?.triggerTouchPass()}
           onTouchJump={() => engineRef.current?.triggerTouchJump()}
           onCycleCamera={() => engineRef.current?.cycleCameraMode()}
-          onTogglePause={() => engineRef.current?.togglePause()}
+          onTogglePause={() => {
+            engineRef.current?.togglePause();
+          }}
           onToggleMute={() => engineRef.current?.toggleMute()}
           onReturnMenu={handleReturnMenu}
           onRestartMatch={handleRestartMatch}
@@ -488,19 +508,34 @@ export default function App() {
         <OnlineLobbyModal
           connected={onlineConnected}
           selfId={onlineSelfId}
+          playerName={customization.name}
           rooms={onlineRooms}
           currentRoom={currentRoom}
           errorMsg={onlineError}
           searching={searching}
           searchingCount={searchingCount}
+          onChangePlayerName={handlePlayerNameChange}
           onRefreshRooms={() => sendWs({ type: 'list_rooms' })}
           onQuickMatch={handleQuickMatchOnline}
           onCancelSearch={handleCancelSearch}
           onCreateRoom={(name, arena, teamSize, fillBots) =>
-            sendWs({ type: 'create_room', name, arena, teamSize, fillBots, custom: customization })
+            sendWs({
+              type: 'create_room',
+              name,
+              arena,
+              teamSize,
+              fillBots,
+              role: 'outfield',
+              custom: customization,
+            })
           }
           onJoinRoom={(code) =>
-            sendWs({ type: 'join_room', code, custom: customization })
+            sendWs({
+              type: 'join_room',
+              code,
+              role: 'outfield',
+              custom: customization,
+            })
           }
           onLeaveRoom={() => {
             sendWs({ type: 'leave_room' });
@@ -508,7 +543,10 @@ export default function App() {
           }}
           onSwitchTeam={() => sendWs({ type: 'switch_team' })}
           onToggleReady={() => sendWs({ type: 'toggle_ready' })}
-          onStartOnlineMatch={() => sendWs({ type: 'start_match' })}
+          onStartOnlineMatch={() => {
+            engineRef.current?.requestCameraLock(touchEnabled);
+            sendWs({ type: 'start_match' });
+          }}
           onClose={() => {
             if (searching) handleCancelSearch();
             setOnlineModalOpen(false);
