@@ -4,9 +4,13 @@ import {
   CameraMode,
   GOAL_CELEBRATION_LABELS,
   HudState,
+  PenaltyDiveDir,
   TrainingDrill,
 } from '../types/game';
 import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -31,6 +35,7 @@ interface MatchHUDProps {
   onTouchChip: () => void;
   onTouchPass: () => void;
   onTouchJump: () => void;
+  onPenaltyDive: (dir: PenaltyDiveDir) => void;
   onCycleCamera: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
@@ -75,6 +80,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
   onTouchChip,
   onTouchPass,
   onTouchJump,
+  onPenaltyDive,
   onCycleCamera,
   onTogglePause,
   onToggleMute,
@@ -94,6 +100,9 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
   const mins = Math.floor(hud.timeRemaining / 60);
   const secs = Math.floor(hud.timeRemaining % 60);
   const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const ps = hud.penaltyState;
+  const penHomeGoals = ps ? ps.homeResults.filter((r) => r === 'goal').length : 0;
+  const penAwayGoals = ps ? ps.awayResults.filter((r) => r === 'goal').length : 0;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 2xl:p-6">
@@ -114,6 +123,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
             </div>
             {!touchEnabled &&
               !hud.pointerLocked &&
+              !hud.isPenaltyShootout &&
               (hud.cameraMode === 'pro' || hud.cameraMode === 'pro-ballcam') &&
               hud.phase === 'playing' &&
               !hud.paused && (
@@ -122,16 +132,66 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
                 </div>
               )}
           </div>
-          {hud.hasBallControl && hud.phase === 'playing' && (
-            <div className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-sky-400/45 bg-[#0f2238]/92 px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-bold text-sky-300">
-              Com a Bola · Conduzindo
-            </div>
-          )}
         </div>
 
         {/* Top-Center: Scoreboard */}
-        <div className="order-1 sm:order-2 flex items-center gap-2 sm:gap-4 rounded-lg border border-white/12 bg-[#090d14]/92 px-2.5 py-1 sm:px-5 sm:py-2 2xl:px-6 2xl:py-2.5 shadow-lg">
-          {isTraining ? (
+        <div className="order-1 sm:order-2 flex flex-col items-center gap-1.5 rounded-lg border border-white/12 bg-[#090d14]/92 px-2.5 py-1.5 sm:px-5 sm:py-2 2xl:px-6 2xl:py-2.5 shadow-lg">
+          {hud.isPenaltyShootout && ps ? (
+            <>
+              <div className="flex items-center gap-3 sm:gap-5">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <span className="h-2.5 w-1.5 rounded-sm bg-sky-400" />
+                  <span className="font-display text-sm sm:text-base font-bold text-white">AZUL</span>
+                  <span className="font-mono-num text-xl sm:text-2xl font-bold text-sky-400">
+                    {penHomeGoals}
+                  </span>
+                </div>
+                <div className="flex flex-col items-center px-1">
+                  <span className="font-display text-xs sm:text-sm font-bold tracking-wide text-amber-400">
+                    PÊNALTIS · R{ps.round}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <span className="font-mono-num text-xl sm:text-2xl font-bold text-red-400">
+                    {penAwayGoals}
+                  </span>
+                  <span className="font-display text-sm sm:text-base font-bold text-white">VERM</span>
+                  <span className="h-2.5 w-1.5 rounded-sm bg-red-500" />
+                </div>
+              </div>
+              <div className="flex items-center gap-4 text-[10px]">
+                <div className="flex items-center gap-1">
+                  {ps.homeResults.map((res, i) => (
+                    <span
+                      key={`h_${i}`}
+                      className={`h-2.5 w-2.5 rounded-full border ${
+                        res === 'goal'
+                          ? 'border-emerald-300 bg-emerald-400'
+                          : res === 'miss'
+                            ? 'border-red-400 bg-red-500/80'
+                            : 'border-white/30 bg-white/10'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-slate-500">|</span>
+                <div className="flex items-center gap-1">
+                  {ps.awayResults.map((res, i) => (
+                    <span
+                      key={`a_${i}`}
+                      className={`h-2.5 w-2.5 rounded-full border ${
+                        res === 'goal'
+                          ? 'border-emerald-300 bg-emerald-400'
+                          : res === 'miss'
+                            ? 'border-red-400 bg-red-500/80'
+                            : 'border-white/30 bg-white/10'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : isTraining ? (
             <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
               <span className="font-display text-base sm:text-lg font-bold text-white">{arenaSpec.name}</span>
               <span aria-hidden="true" className="text-slate-500">·</span>
@@ -141,7 +201,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               </span>
             </div>
           ) : (
-            <>
+            <div className="flex items-center gap-2 sm:gap-4">
               <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <span className="h-2.5 sm:h-3 w-1.5 rounded-sm bg-sky-400" />
                 <span className="font-display text-sm sm:text-base 2xl:text-lg font-bold tracking-wide text-white">
@@ -175,7 +235,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
                 </span>
                 <span className="h-2.5 sm:h-3 w-1.5 rounded-sm bg-red-500" />
               </div>
-            </>
+            </div>
           )}
         </div>
 
@@ -275,8 +335,65 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         </div>
       )}
 
+      {/* Penalty Shootout Prompt & Keeper Dive Controls */}
+      {hud.phase === 'playing' && !hud.paused && hud.isPenaltyShootout && ps && (
+        <div className="pointer-events-none mx-auto mb-auto mt-3 flex flex-col items-center gap-3 px-2 text-center">
+          <div className="rounded-xl border border-amber-400/35 bg-[#090d14]/90 px-4 py-2 sm:px-6 sm:py-2.5 shadow-xl">
+            <div className="font-display text-xl sm:text-2xl font-extrabold text-white">
+              {ps.bannerText}
+            </div>
+            {ps.stage === 'ready' && (
+              <div className="mt-0.5 text-[11px] sm:text-xs text-slate-300">
+                {ps.turn === 'home' ? (
+                  <>
+                    Mire com o mouse (ou A/D) e segure <strong className="text-sky-300">Clique / K / Chutar</strong> ·{' '}
+                    <span className="font-mono-num text-amber-400">{Math.ceil(ps.turnTimer)}s</span>
+                  </>
+                ) : ps.awaitingDiveChoice ? (
+                  <>
+                    Escolha onde seu goleiro vai pular ·{' '}
+                    <span className="font-mono-num text-amber-400">{ps.turnTimer.toFixed(1)}s</span>
+                  </>
+                ) : (
+                  'Batedor preparando...'
+                )}
+              </div>
+            )}
+          </div>
+
+          {ps.awaitingDiveChoice && (
+            <div className="pointer-events-auto grid grid-cols-3 gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => onPenaltyDive('left')}
+                className="flex min-h-[52px] min-w-[96px] sm:min-w-[124px] flex-col items-center justify-center gap-1 rounded-xl border border-sky-400/50 bg-[#0d1f35]/95 px-3 py-2 text-xs font-bold text-white shadow-lg transition-colors hover:bg-sky-500 hover:text-slate-950 active:scale-95"
+              >
+                <ArrowLeft className="h-5 w-5" />
+                <span>Esquerda (A)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onPenaltyDive('center')}
+                className="flex min-h-[52px] min-w-[96px] sm:min-w-[124px] flex-col items-center justify-center gap-1 rounded-xl border border-amber-400/50 bg-[#1a1810]/95 px-3 py-2 text-xs font-bold text-amber-200 shadow-lg transition-colors hover:bg-amber-400 hover:text-slate-950 active:scale-95"
+              >
+                <ArrowUp className="h-5 w-5" />
+                <span>Centro (W)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onPenaltyDive('right')}
+                className="flex min-h-[52px] min-w-[96px] sm:min-w-[124px] flex-col items-center justify-center gap-1 rounded-xl border border-sky-400/50 bg-[#0d1f35]/95 px-3 py-2 text-xs font-bold text-white shadow-lg transition-colors hover:bg-sky-500 hover:text-slate-950 active:scale-95"
+              >
+                <ArrowRight className="h-5 w-5" />
+                <span>Direita (D)</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Mobile Virtual Analog Stick + Kick & Chip Buttons */}
-      {hud.phase === 'playing' && !hud.paused && touchEnabled && (
+      {hud.phase === 'playing' && !hud.paused && touchEnabled && !ps?.awaitingDiveChoice && (
         <MobileTouchControls
           shotCharge={hud.shotCharge}
           onMove={onTouchMove}
@@ -289,10 +406,11 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
       )}
 
       {/* Bottom Row: Tactical Radar (Left) + Collapsible Dock (Center) */}
-      {hud.phase === 'playing' && !touchEnabled && (
+      {hud.phase === 'playing' && !touchEnabled && !ps?.awaitingDiveChoice && (
         <div className="relative flex w-full items-end justify-center">
           {/* Live 2D Tactical Radar */}
-          <div className="hidden md:block absolute bottom-0 left-0 rounded-lg border border-white/15 bg-[#090d14]/90 p-2 shadow-xl">
+          {!hud.isPenaltyShootout && (
+            <div className="hidden md:block absolute bottom-0 left-0 rounded-lg border border-white/15 bg-[#090d14]/90 p-2 shadow-xl">
             <div
               className={`relative h-[96px] w-[156px] overflow-hidden rounded border border-white/15 ${
                 hud.arena === 'futsal'
@@ -338,6 +456,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
               />
             </div>
           </div>
+          )}
 
           {/* Center Control Dock */}
           <div className="pointer-events-auto flex w-full max-w-3xl flex-col items-center">
@@ -469,23 +588,41 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({
         <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#090d14]/88 p-4">
           <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-white/12 bg-[#101724] p-6 sm:p-7 text-center shadow-2xl">
             <div className="text-xs font-semibold tracking-wide text-sky-400">
-              {hud.cupLabel || arenaSpec.name}
+              {hud.cupLabel || (hud.isPenaltyShootout ? `Disputa de Pênaltis · ${arenaSpec.name}` : arenaSpec.name)}
             </div>
             <h2 className="font-display mt-1 text-4xl font-extrabold text-white">
-              {hud.scoreHome > hud.scoreAway ? 'Vitória da Equipe Azul!' : 'Vitória da Equipe Vermelha!'}
+              {hud.isPenaltyShootout && ps
+                ? ps.winner === 'home'
+                  ? 'Vitória nos Pênaltis!'
+                  : 'Derrota nos Pênaltis!'
+                : hud.scoreHome > hud.scoreAway
+                  ? 'Vitória da Equipe Azul!'
+                  : 'Vitória da Equipe Vermelha!'}
             </h2>
 
             <div className="my-5 flex items-center justify-center gap-6 rounded-lg border border-white/10 bg-[#090d14] py-4">
               <div>
                 <div className="text-xs text-sky-400">AZUL</div>
-                <div className="font-mono-num text-4xl font-bold text-white">{hud.scoreHome}</div>
+                <div className="font-mono-num text-4xl font-bold text-white">
+                  {hud.isPenaltyShootout && ps ? penHomeGoals : hud.scoreHome}
+                </div>
               </div>
               <div className="text-xl text-slate-500">:</div>
               <div>
                 <div className="text-xs text-red-400">VERMELHO</div>
-                <div className="font-mono-num text-4xl font-bold text-white">{hud.scoreAway}</div>
+                <div className="font-mono-num text-4xl font-bold text-white">
+                  {hud.isPenaltyShootout && ps ? penAwayGoals : hud.scoreAway}
+                </div>
               </div>
             </div>
+            {hud.isPenaltyShootout && (hud.scoreHome > 0 || hud.scoreAway > 0) && (
+              <div className="mb-4 text-xs text-slate-400">
+                Tempo Normal:{' '}
+                <span className="font-mono-num font-bold text-slate-200">
+                  {hud.scoreHome} x {hud.scoreAway}
+                </span>
+              </div>
+            )}
 
             <div className="flex flex-col gap-2.5 sm:flex-row">
               {hud.cupLabel && onContinueCup ? (

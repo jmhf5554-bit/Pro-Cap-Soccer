@@ -120,6 +120,27 @@ export interface PlayerStats {
   topShotKmh: number;
   targetsHit: number;
   cupsWon: number;
+  coins: number;
+  chipGoals: number;
+  penaltiesWon: number;
+  unlockedItems: string[];
+  claimedMissions: string[];
+}
+
+export type PenaltyResult = 'goal' | 'miss' | 'pending';
+export type PenaltyDiveDir = 'left' | 'center' | 'right';
+
+export interface PenaltyShootoutHud {
+  round: number;
+  turn: 'home' | 'away';
+  stage: 'ready' | 'ball-moving' | 'result';
+  awaitingDiveChoice: boolean;
+  userDiveChoice: PenaltyDiveDir | null;
+  turnTimer: number;
+  homeResults: PenaltyResult[];
+  awayResults: PenaltyResult[];
+  bannerText: string;
+  winner: 'home' | 'away' | null;
 }
 
 export interface MatchSettings {
@@ -238,7 +259,6 @@ export interface OnlineSnapshot {
   goalScorerName: string;
   goalTeam: 'home' | 'away' | null;
   goalCelebration?: GoalCelebrationType;
-  ballOwnerId?: string | null;
   ball: { x: number; y: number; z: number; vx: number; vy: number; vz: number; spinY: number };
   players: OnlineSnapshotPlayer[];
   events?: { kind: 'kick' | 'bounce' | 'post' | 'whistle' | 'goal' | 'catch'; power?: number; spin?: number }[];
@@ -281,7 +301,6 @@ export interface HudState {
   goalScorerName: string;
   goalTeam: 'home' | 'away' | null;
   goalCelebration?: GoalCelebrationType;
-  hasBallControl: boolean;
   trainingDrill: TrainingDrill;
   trainingScore: number;
   pointerLocked: boolean;
@@ -292,6 +311,8 @@ export interface HudState {
   isOnline: boolean;
   onlineRoomCode: string | null;
   cupLabel: string | null;
+  isPenaltyShootout: boolean;
+  penaltyState: PenaltyShootoutHud | null;
 }
 
 export const ARENA_SPECS: Record<ArenaId, ArenaSpec> = {
@@ -392,6 +413,91 @@ export const DEFAULT_CUSTOMIZATION: PlayerCustomization = {
   ballStyle: 'classic-hex',
 };
 
+export type ShopCategory = 'cap' | 'pattern' | 'glasses' | 'hat' | 'trail' | 'ball';
+
+export function itemUnlockKey(category: ShopCategory, id: string): string {
+  return `${category}:${id}`;
+}
+
+export const CAP_STYLE_OPTIONS: { id: CapStyle; label: string; desc: string; price: number }[] = [
+  { id: 'bottle-ribbed', label: 'Tampinha Frisada', desc: 'Bordas metálicas clássicas em 24 frisos', price: 0 },
+  { id: 'chrome-pro', label: 'Cromada Pro', desc: 'Aro espelhado de alta competição', price: 0 },
+  { id: 'carbon-matte', label: 'Carbono Fosco', desc: 'Acabamento tático leve', price: 90 },
+  { id: 'wood-craft', label: 'Madeira Retrô', desc: 'Botão artesanal envernizado', price: 110 },
+  { id: 'neon-tech', label: 'Neon Tech', desc: 'Anel luminoso futurista', price: 150 },
+  { id: 'emerald-crystal', label: 'Cristal Esmeralda', desc: 'Acabamento vítreo translúcido brilhante', price: 210 },
+  { id: 'gold-royal', label: 'Ouro Real', desc: 'Liga dourada polida de campeão', price: 260 },
+  { id: 'obsidian-flame', label: 'Obsidiana Flame', desc: 'Aço escuro com núcleo incandescente', price: 320 },
+];
+
+export const PATTERN_OPTIONS: { id: JerseyPattern; label: string; price: number }[] = [
+  { id: 'solid', label: 'Lisa', price: 0 },
+  { id: 'stripes', label: 'Listrada', price: 0 },
+  { id: 'sash', label: 'Faixa Diagonal', price: 0 },
+  { id: 'split', label: 'Bicolor', price: 45 },
+  { id: 'chevron', label: 'Chevron V', price: 55 },
+  { id: 'hoops', label: 'Faixas Horizontais', price: 60 },
+  { id: 'star', label: 'Estrela Central', price: 85 },
+  { id: 'checkered', label: 'Xadrez', price: 95 },
+  { id: 'halves-diag', label: 'Diagonal Dupla', price: 110 },
+  { id: 'lightning', label: 'Raio Turbo', price: 140 },
+];
+
+export const GLASSES_OPTIONS: { id: GlassesStyle; label: string; price: number }[] = [
+  { id: 'none', label: 'Sem Óculos', price: 0 },
+  { id: 'aviator', label: 'Aviador Pro', price: 0 },
+  { id: 'street-shades', label: 'Street Wayfarer', price: 0 },
+  { id: 'retro-round', label: 'Redondo Retrô', price: 60 },
+  { id: 'ski-pro', label: 'Goggles Sport', price: 80 },
+  { id: 'pixel-thug', label: 'Pixel 8-Bit', price: 110 },
+  { id: 'cat-eye', label: 'Cat-Eye Retrô', price: 115 },
+  { id: 'star-pop', label: 'Estrela Pop', price: 135 },
+  { id: 'cyber-visor', label: 'Visor Cyber', price: 165 },
+  { id: 'monocle', label: 'Monóculo Real', price: 190 },
+  { id: 'laser-x', label: 'Visor Laser X', price: 240 },
+];
+
+export const HAT_OPTIONS: { id: HatStyle; label: string; price: number }[] = [
+  { id: 'none', label: 'Nenhum', price: 0 },
+  { id: 'headband', label: 'Faixa Atlética', price: 0 },
+  { id: 'snapback', label: 'Boné Aba Reta', price: 70 },
+  { id: 'cap-back', label: 'Boné Pra Trás', price: 85 },
+  { id: 'beanie', label: 'Gorro Street', price: 90 },
+  { id: 'headphones', label: 'Headset Pro', price: 140 },
+  { id: 'top-hat', label: 'Cartola Clássica', price: 175 },
+  { id: 'viking', label: 'Elmo Viking', price: 210 },
+  { id: 'halo', label: 'Auréola Tech', price: 250 },
+  { id: 'crown', label: 'Coroa Dourada', price: 320 },
+];
+
+export const TRAIL_OPTIONS: { id: TrailStyle; label: string; color: string; price: number }[] = [
+  { id: 'none', label: 'Sem Rastro', color: '#475569', price: 0 },
+  { id: 'cyan-nitro', label: 'Nitro Ciano', color: '#22d3ee', price: 0 },
+  { id: 'emerald', label: 'Esmeralda', color: '#10b981', price: 95 },
+  { id: 'gold-spark', label: 'Faísca Dourada', color: '#fbbf24', price: 140 },
+  { id: 'solar-fire', label: 'Fogo Solar', color: '#f97316', price: 190 },
+  { id: 'rainbow', label: 'Prisma Arcade', color: '#ec4899', price: 280 },
+];
+
+export const BALL_OPTIONS: { id: BallStyle; label: string; price: number }[] = [
+  { id: 'classic-hex', label: 'Clássica Gomos', price: 0 },
+  { id: 'futsal-pro', label: 'Futsal Oficial', price: 0 },
+  { id: 'street-graffiti', label: 'Street Grafite', price: 90 },
+  { id: 'neon-futsal', label: 'Futsal Neon Azul', price: 135 },
+  { id: 'cyber-grid', label: 'Cyber Matrix', price: 175 },
+  { id: 'magma-pro', label: 'Magma Vulcan', price: 220 },
+  { id: 'gold-champions', label: 'Ouro Mundial', price: 290 },
+];
+
+export const STARTER_UNLOCKED_ITEMS: string[] = [
+  ...CAP_STYLE_OPTIONS.filter((o) => o.price === 0).map((o) => itemUnlockKey('cap', o.id)),
+  ...PATTERN_OPTIONS.filter((o) => o.price === 0).map((o) => itemUnlockKey('pattern', o.id)),
+  ...GLASSES_OPTIONS.filter((o) => o.price === 0).map((o) => itemUnlockKey('glasses', o.id)),
+  ...HAT_OPTIONS.filter((o) => o.price === 0).map((o) => itemUnlockKey('hat', o.id)),
+  ...TRAIL_OPTIONS.filter((o) => o.price === 0).map((o) => itemUnlockKey('trail', o.id)),
+  ...BALL_OPTIONS.filter((o) => o.price === 0).map((o) => itemUnlockKey('ball', o.id)),
+];
+
 export const DEFAULT_STATS: PlayerStats = {
   goals: 0,
   matchesPlayed: 0,
@@ -399,76 +505,87 @@ export const DEFAULT_STATS: PlayerStats = {
   topShotKmh: 0,
   targetsHit: 0,
   cupsWon: 0,
+  coins: 250,
+  chipGoals: 0,
+  penaltiesWon: 0,
+  unlockedItems: [...STARTER_UNLOCKED_ITEMS],
+  claimedMissions: [],
 };
 
-export const CAP_STYLE_OPTIONS: { id: CapStyle; label: string; desc: string }[] = [
-  { id: 'bottle-ribbed', label: 'Tampinha Frisada', desc: 'Bordas metálicas clássicas em 24 frisos' },
-  { id: 'chrome-pro', label: 'Cromada Pro', desc: 'Aro espelhado de alta competição' },
-  { id: 'carbon-matte', label: 'Carbono Fosco', desc: 'Acabamento tático leve' },
-  { id: 'gold-royal', label: 'Ouro Real', desc: 'Liga dourada polida de campeão' },
-  { id: 'neon-tech', label: 'Neon Tech', desc: 'Anel luminoso futurista' },
-  { id: 'wood-craft', label: 'Madeira Retrô', desc: 'Botão artesanal envernizado' },
-  { id: 'emerald-crystal', label: 'Cristal Esmeralda', desc: 'Acabamento vítreo translúcido brilhante' },
-  { id: 'obsidian-flame', label: 'Obsidiana Flame', desc: 'Aço escuro com núcleo incandescente' },
-];
+export interface MissionDef {
+  id: string;
+  title: string;
+  description: string;
+  rewardCoins: number;
+  target: number;
+  getProgress: (stats: PlayerStats) => number;
+}
 
-export const PATTERN_OPTIONS: { id: JerseyPattern; label: string }[] = [
-  { id: 'solid', label: 'Lisa' },
-  { id: 'stripes', label: 'Listrada' },
-  { id: 'sash', label: 'Faixa Diagonal' },
-  { id: 'split', label: 'Bicolor' },
-  { id: 'chevron', label: 'Chevron V' },
-  { id: 'star', label: 'Estrela Central' },
-  { id: 'hoops', label: 'Faixas Horizontais' },
-  { id: 'lightning', label: 'Raio Turbo' },
-  { id: 'checkered', label: 'Xadrez' },
-  { id: 'halves-diag', label: 'Diagonal Dupla' },
-];
-
-export const GLASSES_OPTIONS: { id: GlassesStyle; label: string }[] = [
-  { id: 'none', label: 'Sem Óculos' },
-  { id: 'aviator', label: 'Aviador Pro' },
-  { id: 'street-shades', label: 'Street Wayfarer' },
-  { id: 'cyber-visor', label: 'Visor Cyber' },
-  { id: 'retro-round', label: 'Redondo Retrô' },
-  { id: 'pixel-thug', label: 'Pixel 8-Bit' },
-  { id: 'star-pop', label: 'Estrela Pop' },
-  { id: 'ski-pro', label: 'Goggles Sport' },
-  { id: 'monocle', label: 'Monóculo Real' },
-  { id: 'laser-x', label: 'Visor Laser X' },
-  { id: 'cat-eye', label: 'Cat-Eye Retrô' },
-];
-
-export const HAT_OPTIONS: { id: HatStyle; label: string }[] = [
-  { id: 'none', label: 'Nenhum' },
-  { id: 'snapback', label: 'Boné Aba Reta' },
-  { id: 'headband', label: 'Faixa Atlética' },
-  { id: 'crown', label: 'Coroa Dourada' },
-  { id: 'beanie', label: 'Gorro Street' },
-  { id: 'halo', label: 'Auréola Tech' },
-  { id: 'top-hat', label: 'Cartola Clássica' },
-  { id: 'viking', label: 'Elmo Viking' },
-  { id: 'cap-back', label: 'Boné Pra Trás' },
-  { id: 'headphones', label: 'Headset Pro' },
-];
-
-export const TRAIL_OPTIONS: { id: TrailStyle; label: string; color: string }[] = [
-  { id: 'none', label: 'Sem Rastro', color: '#475569' },
-  { id: 'cyan-nitro', label: 'Nitro Ciano', color: '#22d3ee' },
-  { id: 'gold-spark', label: 'Faísca Dourada', color: '#fbbf24' },
-  { id: 'solar-fire', label: 'Fogo Solar', color: '#f97316' },
-  { id: 'emerald', label: 'Esmeralda', color: '#10b981' },
-  { id: 'rainbow', label: 'Prisma Arcade', color: '#ec4899' },
-];
-
-export const BALL_OPTIONS: { id: BallStyle; label: string }[] = [
-  { id: 'classic-hex', label: 'Clássica Gomos' },
-  { id: 'futsal-pro', label: 'Futsal Oficial' },
-  { id: 'street-graffiti', label: 'Street Grafite' },
-  { id: 'gold-champions', label: 'Ouro Mundial' },
-  { id: 'cyber-grid', label: 'Cyber Matrix' },
-  { id: 'neon-futsal', label: 'Futsal Neon Azul' },
-  { id: 'magma-pro', label: 'Magma Vulcan' },
+export const MISSIONS_CATALOG: MissionDef[] = [
+  {
+    id: 'first_goals',
+    title: 'Artilheiro Nato',
+    description: 'Marque 3 gols com sua tampinha em partidas',
+    rewardCoins: 60,
+    target: 3,
+    getProgress: (s) => s.goals,
+  },
+  {
+    id: 'goal_machine',
+    title: 'Faro de Gol',
+    description: 'Alcance 12 gols marcados na carreira',
+    rewardCoins: 150,
+    target: 12,
+    getProgress: (s) => s.goals,
+  },
+  {
+    id: 'rocket_shot',
+    title: 'Chute Bomba',
+    description: 'Dispare um chute de 90 km/h ou mais',
+    rewardCoins: 80,
+    target: 90,
+    getProgress: (s) => s.topShotKmh,
+  },
+  {
+    id: 'chip_master',
+    title: 'Rei da Cavadinha',
+    description: 'Marque 2 gols usando cavadinha (Q / botão Cavadinha)',
+    rewardCoins: 110,
+    target: 2,
+    getProgress: (s) => s.chipGoals,
+  },
+  {
+    id: 'target_sniper',
+    title: 'Mira Cirúrgica',
+    description: 'Acerte 10 alvos 3D na Arena de Treino',
+    rewardCoins: 75,
+    target: 10,
+    getProgress: (s) => s.targetsHit,
+  },
+  {
+    id: 'winner_3',
+    title: 'Espírito Vencedor',
+    description: 'Vença 3 partidas ou disputas',
+    rewardCoins: 100,
+    target: 3,
+    getProgress: (s) => s.matchesWon,
+  },
+  {
+    id: 'penalty_hero',
+    title: 'Sangue Frio nos Pênaltis',
+    description: 'Vença 2 Disputas de Pênaltis',
+    rewardCoins: 120,
+    target: 2,
+    getProgress: (s) => s.penaltiesWon,
+  },
+  {
+    id: 'cup_champion',
+    title: 'Campeão Mundial',
+    description: 'Conquiste o título da Copa Mundial',
+    rewardCoins: 220,
+    target: 1,
+    getProgress: (s) => s.cupsWon,
+  },
 ];
 
 export const COLOR_PALETTE = [

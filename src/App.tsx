@@ -12,12 +12,15 @@ import {
   DEFAULT_CUSTOMIZATION,
   DEFAULT_STATS,
   HudState,
+  itemUnlockKey,
   MatchSettings,
   OnlineRoomState,
   OnlineRoomSummary,
   OnlineSnapshot,
+  PenaltyDiveDir,
   PlayerCustomization,
   PlayerStats,
+  STARTER_UNLOCKED_ITEMS,
   TrainingDrill,
 } from './types/game';
 import { FootballGameEngine } from './three/gameEngine';
@@ -26,6 +29,7 @@ import { MatchHUD } from './components/MatchHUD';
 import { LockerRoomModal } from './components/LockerRoomModal';
 import { CupModal } from './components/CupModal';
 import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import { MissionsModal } from './components/MissionsModal';
 
 const STORAGE_CUSTOM_KEY = 'wof3d_custom_v1';
 const STORAGE_STATS_KEY = 'wof3d_stats_v1';
@@ -48,10 +52,32 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
+function loadStatsSafe(custom: PlayerCustomization): PlayerStats {
+  const loaded = loadJson<PlayerStats>(STORAGE_STATS_KEY, DEFAULT_STATS);
+  const ownedSet = new Set<string>([
+    ...STARTER_UNLOCKED_ITEMS,
+    ...(Array.isArray(loaded.unlockedItems) ? loaded.unlockedItems : []),
+    itemUnlockKey('cap', custom.capStyle),
+    itemUnlockKey('pattern', custom.pattern),
+    itemUnlockKey('glasses', custom.glasses),
+    itemUnlockKey('hat', custom.hat),
+    itemUnlockKey('trail', custom.trail),
+    itemUnlockKey('ball', custom.ballStyle),
+  ]);
+  return {
+    ...DEFAULT_STATS,
+    ...loaded,
+    coins: typeof loaded.coins === 'number' && Number.isFinite(loaded.coins) ? loaded.coins : DEFAULT_STATS.coins,
+    unlockedItems: Array.from(ownedSet),
+    claimedMissions: Array.isArray(loaded.claimedMissions) ? loaded.claimedMissions : [],
+  };
+}
+
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<FootballGameEngine | null>(null);
   const activeCupMatchRef = useRef(false);
+  const standalonePenaltyRef = useRef(false);
 
   // WebSocket multiplayer refs
   const wsRef = useRef<WebSocket | null>(null);
@@ -62,7 +88,7 @@ export default function App() {
     loadJson(STORAGE_CUSTOM_KEY, DEFAULT_CUSTOMIZATION),
   );
   const [stats, setStats] = useState<PlayerStats>(() =>
-    loadJson(STORAGE_STATS_KEY, DEFAULT_STATS),
+    loadStatsSafe(loadJson(STORAGE_CUSTOM_KEY, DEFAULT_CUSTOMIZATION)),
   );
   const [settings, setSettings] = useState<MatchSettings>(() =>
     loadJson<MatchSettings>(STORAGE_SETTINGS_KEY, {
@@ -78,6 +104,7 @@ export default function App() {
   );
 
   const [lockerOpen, setLockerOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
   const [cupModalOpen, setCupModalOpen] = useState(false);
   const [onlineModalOpen, setOnlineModalOpen] = useState(false);
 
@@ -113,7 +140,6 @@ export default function App() {
     goalScorerName: '',
     goalTeam: null,
     goalCelebration: 'backflip',
-    hasBallControl: false,
     trainingDrill: 'free',
     trainingScore: 0,
     pointerLocked: false,
@@ -124,6 +150,8 @@ export default function App() {
     isOnline: false,
     onlineRoomCode: null,
     cupLabel: null,
+    isPenaltyShootout: false,
+    penaltyState: null,
   });
 
   const sendWs = useCallback((payload: unknown) => {
@@ -223,12 +251,14 @@ export default function App() {
 
     const engine = new FootballGameEngine(container, customization, settings, {
       onHudUpdate: (nextHud) => setHud(nextHud),
-      onGoalScored: (team, isUserScorer, shotKmh) => {
+      onGoalScored: (team, isUserScorer, shotKmh, wasChip) => {
         if (team === 'home' && isUserScorer) {
           setStats((prev) => {
             const updated: PlayerStats = {
               ...prev,
               goals: prev.goals + 1,
+              chipGoals: prev.chipGoals + (wasChip ? 1 : 0),
+              coins: prev.coins + 15,
               topShotKmh: Math.max(prev.topShotKmh, shotKmh),
             };
             localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(updated));
@@ -236,7 +266,7 @@ export default function App() {
           });
         }
       },
-      onMatchEnded: (won) => {
+      onMatchEnded: (won, _sH, _sA, wasPenaltyShootout) => {
         let wonFullCup = false;
         if (activeCupMatchRef.current) {
           activeCupMatchRef.current = false;
@@ -264,12 +294,17 @@ export default function App() {
           });
         }
 
+        const reward =
+          (won ? (wasPenaltyShootout ? 45 : 60) : 20) + (wonFullCup ? 120 : 0);
+
         setStats((prev) => {
           const updated: PlayerStats = {
             ...prev,
             matchesPlayed: prev.matchesPlayed + 1,
             matchesWon: prev.matchesWon + (won ? 1 : 0),
             cupsWon: prev.cupsWon + (wonFullCup ? 1 : 0),
+            penaltiesWon: prev.penaltiesWon + (won && wasPenaltyShootout ? 1 : 0),
+            coins: prev.coins + reward,
           };
           localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(updated));
           return updated;
@@ -285,7 +320,11 @@ export default function App() {
       },
       onTargetHit: () => {
         setStats((prev) => {
-          const updated = { ...prev, targetsHit: prev.targetsHit + 1 };
+          const updated = {
+            ...prev,
+            targetsHit: prev.targetsHit + 1,
+            coins: prev.coins + 8,
+          };
           localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(updated));
           return updated;
         });
@@ -343,8 +382,46 @@ export default function App() {
       setCurrentRoom(null);
     }
     activeCupMatchRef.current = false;
+    standalonePenaltyRef.current = false;
     engineRef.current?.startMatch(settings);
     engineRef.current?.requestCameraLock(touchEnabled);
+  };
+
+  const handleStartPenalties = () => {
+    if (currentRoom) {
+      sendWs({ type: 'leave_room' });
+      setCurrentRoom(null);
+    }
+    activeCupMatchRef.current = false;
+    standalonePenaltyRef.current = true;
+    engineRef.current?.startPenaltyShootout(settings.arena, settings.difficulty);
+    engineRef.current?.requestCameraLock(touchEnabled);
+  };
+
+  const handleBuyItem = (itemKey: string, price: number): boolean => {
+    if (stats.unlockedItems.includes(itemKey)) return true;
+    if (stats.coins < price) return false;
+    const updated: PlayerStats = {
+      ...stats,
+      coins: stats.coins - price,
+      unlockedItems: [...stats.unlockedItems, itemKey],
+    };
+    setStats(updated);
+    localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(updated));
+    return true;
+  };
+
+  const handleClaimMission = (missionId: string, rewardCoins: number) => {
+    setStats((prev) => {
+      if (prev.claimedMissions.includes(missionId)) return prev;
+      const updated: PlayerStats = {
+        ...prev,
+        coins: prev.coins + rewardCoins,
+        claimedMissions: [...prev.claimedMissions, missionId],
+      };
+      localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const handleStartCupRound = () => {
@@ -359,6 +436,7 @@ export default function App() {
     localStorage.setItem(STORAGE_CUP_KEY, JSON.stringify(nextCup));
     setCupModalOpen(false);
     activeCupMatchRef.current = true;
+    standalonePenaltyRef.current = false;
     engineRef.current?.startMatch(
       {
         arena: round.arena,
@@ -406,6 +484,7 @@ export default function App() {
 
   const handleReturnMenu = () => {
     activeCupMatchRef.current = false;
+    standalonePenaltyRef.current = false;
     if (hud.isOnline) {
       sendWs({ type: 'leave_room' });
       setCurrentRoom(null);
@@ -422,11 +501,16 @@ export default function App() {
       }
       return;
     }
+    if (standalonePenaltyRef.current) {
+      handleStartPenalties();
+      return;
+    }
     handleStartMatch();
   };
 
   const handleContinueCup = () => {
     activeCupMatchRef.current = false;
+    standalonePenaltyRef.current = false;
     engineRef.current?.returnToMenu();
     setCupModalOpen(true);
   };
@@ -437,7 +521,7 @@ export default function App() {
       <div ref={canvasMountRef} className="fixed inset-0 z-0 h-full w-full" />
 
       {/* Main Menu Overlay */}
-      {hud.phase === 'menu' && !lockerOpen && !cupModalOpen && !onlineModalOpen && (
+      {hud.phase === 'menu' && !lockerOpen && !missionsOpen && !cupModalOpen && !onlineModalOpen && (
         <MainMenuOverlay
           settings={settings}
           customization={customization}
@@ -447,8 +531,10 @@ export default function App() {
           onChangeSettings={handleChangeSettings}
           onChangePlayerName={handlePlayerNameChange}
           onStartMatch={handleStartMatch}
+          onStartPenalties={handleStartPenalties}
           onQuickMatchOnline={handleQuickMatchOnline}
           onOpenLocker={() => setLockerOpen(true)}
+          onOpenMissions={() => setMissionsOpen(true)}
           onOpenCup={() => setCupModalOpen(true)}
           onOpenOnline={handleOpenOnline}
           onToggleMute={() => engineRef.current?.toggleMute()}
@@ -467,6 +553,7 @@ export default function App() {
           onTouchChip={() => engineRef.current?.triggerTouchChip()}
           onTouchPass={() => engineRef.current?.triggerTouchPass()}
           onTouchJump={() => engineRef.current?.triggerTouchJump()}
+          onPenaltyDive={(dir: PenaltyDiveDir) => engineRef.current?.choosePenaltyDive(dir)}
           onCycleCamera={() => engineRef.current?.cycleCameraMode()}
           onTogglePause={() => {
             engineRef.current?.togglePause();
@@ -483,12 +570,24 @@ export default function App() {
         />
       )}
 
-      {/* 3D Locker Room Customization Studio */}
+      {/* 3D Locker Room Customization Studio & Shop */}
       {lockerOpen && (
         <LockerRoomModal
           customization={customization}
+          coins={stats.coins}
+          unlockedItems={stats.unlockedItems}
           onChange={handleCustomizationChange}
+          onBuyItem={handleBuyItem}
           onClose={() => setLockerOpen(false)}
+        />
+      )}
+
+      {/* Missions Modal */}
+      {missionsOpen && (
+        <MissionsModal
+          stats={stats}
+          onClaimMission={handleClaimMission}
+          onClose={() => setMissionsOpen(false)}
         />
       )}
 

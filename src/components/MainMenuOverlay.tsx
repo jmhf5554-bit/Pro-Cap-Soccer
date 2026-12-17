@@ -4,10 +4,11 @@ import {
   ArenaId,
   Difficulty,
   MatchSettings,
+  MISSIONS_CATALOG,
   PlayerCustomization,
   PlayerStats,
 } from '../types/game';
-import { Glasses, Globe, Pencil, Play, Shield, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Coins, Crosshair, Glasses, Globe, Pencil, Play, Shield, Target, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
 
 interface MainMenuOverlayProps {
   settings: MatchSettings;
@@ -18,8 +19,10 @@ interface MainMenuOverlayProps {
   onChangeSettings: (next: MatchSettings) => void;
   onChangePlayerName: (name: string) => void;
   onStartMatch: () => void;
+  onStartPenalties: () => void;
   onQuickMatchOnline: () => void;
   onOpenLocker: () => void;
+  onOpenMissions: () => void;
   onOpenCup: () => void;
   onOpenOnline: () => void;
   onToggleMute: () => void;
@@ -36,14 +39,19 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   onChangeSettings,
   onChangePlayerName,
   onStartMatch,
+  onStartPenalties,
   onQuickMatchOnline,
   onOpenLocker,
+  onOpenMissions,
   onOpenCup,
   onOpenOnline,
   onToggleMute,
 }) => {
   const activeArena = ARENA_SPECS[settings.arena];
   const isTraining = settings.arena === 'training';
+  const claimableMissions = MISSIONS_CATALOG.filter(
+    (m) => !stats.claimedMissions.includes(m.id) && m.getProgress(stats) >= m.target,
+  ).length;
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-20 overflow-y-auto overscroll-contain touch-pan-y bg-gradient-to-t from-[#090d14]/94 via-[#090d14]/50 to-[#090d14]/84">
@@ -85,7 +93,25 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 md:flex md:items-center md:gap-2.5 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:flex md:items-center md:gap-2.5 shrink-0">
+            <div className="col-span-2 sm:col-span-4 md:col-span-1 flex items-center justify-between md:justify-start gap-2 rounded-lg border border-amber-400/35 bg-[#1a170e] px-3 py-2 md:py-1.5 text-xs font-bold text-amber-400 whitespace-nowrap shrink-0">
+              <div className="flex items-center gap-1.5">
+                <Coins className="h-4 w-4 text-amber-400 shrink-0" />
+                <span className="font-mono-num text-sm">{stats.coins}</span>
+                <span className="text-[11px] font-medium text-amber-200/80">Moedas</span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenMissions}
+                className="relative flex items-center gap-1 rounded bg-amber-400/20 px-2 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-400/30 md:hidden"
+              >
+                <Target className="h-3 w-3" />
+                Missões
+                {claimableMissions > 0 && (
+                  <span className="ml-0.5 h-2 w-2 rounded-full bg-emerald-400" />
+                )}
+              </button>
+            </div>
             <button
               type="button"
               onClick={onToggleMute}
@@ -93,6 +119,19 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               className="hidden md:flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-white/15 bg-[#101724] p-2 text-slate-200 transition-colors hover:bg-[#1a2436]"
             >
               {soundMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenMissions}
+              className="hidden md:flex relative min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-emerald-400/35 bg-[#0f1f1c] px-3.5 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-[#152e29] whitespace-nowrap shrink-0"
+            >
+              <Target className="h-4 w-4 text-emerald-400 shrink-0" />
+              Missões
+              {claimableMissions > 0 && (
+                <span className="font-mono-num ml-0.5 rounded bg-emerald-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                  {claimableMissions}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -114,10 +153,10 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             <button
               type="button"
               onClick={onOpenLocker}
-              className="flex min-h-[42px] md:min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-[#101724] px-2.5 sm:px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1a2436] whitespace-nowrap shrink-0"
+              className="col-span-2 sm:col-span-2 md:col-span-1 flex min-h-[42px] md:min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-[#101724] px-2.5 sm:px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1a2436] whitespace-nowrap shrink-0"
             >
               <Glasses className="h-4 w-4 text-sky-400 shrink-0" />
-              <span className="sm:hidden">Vestiário</span>
+              <span className="sm:hidden">Vestiário & Loja</span>
               <span className="hidden sm:inline">Vestiário 3D</span>
             </button>
           </div>
@@ -317,14 +356,24 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={onQuickMatchOnline}
-              className="mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-sky-400/35 bg-[#0f2338] px-4 py-2.5 text-sm font-bold text-sky-300 transition-colors hover:bg-[#163352] whitespace-nowrap"
-            >
-              <Zap className="h-4 w-4 text-sky-400" />
-              Buscar Partida Online
-            </button>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={onStartPenalties}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-amber-400/40 bg-[#1d1910] px-4 py-2.5 text-sm font-bold text-amber-300 transition-colors hover:bg-[#2a2315] whitespace-nowrap"
+              >
+                <Crosshair className="h-4 w-4 text-amber-400" />
+                Disputa de Pênaltis
+              </button>
+              <button
+                type="button"
+                onClick={onQuickMatchOnline}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-sky-400/35 bg-[#0f2338] px-4 py-2.5 text-sm font-bold text-sky-300 transition-colors hover:bg-[#163352] whitespace-nowrap"
+              >
+                <Zap className="h-4 w-4 text-sky-400" />
+                Partida Online
+              </button>
+            </div>
           </aside>
         </main>
 

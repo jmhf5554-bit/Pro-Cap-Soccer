@@ -1,37 +1,62 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Glasses, Palette, Shuffle, Sparkles, X } from 'lucide-react';
+import { Check, Coins, Glasses, Lock, Palette, Shuffle, Sparkles, X } from 'lucide-react';
 import {
   BALL_OPTIONS,
   CAP_STYLE_OPTIONS,
   COLOR_PALETTE,
   GLASSES_OPTIONS,
   HAT_OPTIONS,
+  itemUnlockKey,
   PATTERN_OPTIONS,
   PlayerCustomization,
+  ShopCategory,
   TRAIL_OPTIONS,
 } from '../types/game';
 import { LockerPreviewStudio } from '../three/lockerPreview';
 
 interface LockerRoomModalProps {
   customization: PlayerCustomization;
+  coins: number;
+  unlockedItems: string[];
   onChange: (next: PlayerCustomization) => void;
+  onBuyItem: (itemKey: string, price: number) => boolean;
   onClose: () => void;
 }
 
 type StudioTab = 'cap' | 'eyewear' | 'effects';
 
+interface PendingPurchase {
+  category: ShopCategory;
+  itemId: string;
+  itemKey: string;
+  label: string;
+  price: number;
+  applyToCustom: (c: PlayerCustomization) => PlayerCustomization;
+}
+
 export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
   customization,
+  coins,
+  unlockedItems,
   onChange,
+  onBuyItem,
   onClose,
 }) => {
   const [tab, setTab] = useState<StudioTab>('cap');
+  const [pendingBuy, setPendingBuy] = useState<PendingPurchase | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const studioRef = useRef<LockerPreviewStudio | null>(null);
 
+  const previewCustom = pendingBuy ? pendingBuy.applyToCustom(customization) : customization;
+
+  const isUnlocked = (category: ShopCategory, id: string, price: number): boolean => {
+    if (price <= 0) return true;
+    return unlockedItems.includes(itemUnlockKey(category, id));
+  };
+
   useEffect(() => {
     if (!mountRef.current) return;
-    const studio = new LockerPreviewStudio(mountRef.current, customization);
+    const studio = new LockerPreviewStudio(mountRef.current, previewCustom);
     studioRef.current = studio;
     return () => {
       studio.dispose();
@@ -40,27 +65,66 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
   }, []);
 
   useEffect(() => {
-    studioRef.current?.updateModel(customization);
-  }, [customization]);
+    studioRef.current?.updateModel(previewCustom);
+  }, [previewCustom]);
 
   const update = <K extends keyof PlayerCustomization>(key: K, val: PlayerCustomization[K]) => {
+    setPendingBuy(null);
     onChange({ ...customization, [key]: val });
   };
 
+  const handleSelectShopItem = <K extends keyof PlayerCustomization>(
+    category: ShopCategory,
+    key: K,
+    id: PlayerCustomization[K],
+    label: string,
+    price: number,
+  ) => {
+    if (isUnlocked(category, String(id), price)) {
+      update(key, id);
+    } else {
+      setPendingBuy({
+        category,
+        itemId: String(id),
+        itemKey: itemUnlockKey(category, String(id)),
+        label,
+        price,
+        applyToCustom: (base) => ({ ...base, [key]: id }),
+      });
+    }
+  };
+
+  const handleConfirmPurchase = () => {
+    if (!pendingBuy) return;
+    const ok = onBuyItem(pendingBuy.itemKey, pendingBuy.price);
+    if (ok) {
+      onChange(pendingBuy.applyToCustom(customization));
+      setPendingBuy(null);
+    }
+  };
+
   const randomize = () => {
+    setPendingBuy(null);
     const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+    const uCaps = CAP_STYLE_OPTIONS.filter((o) => isUnlocked('cap', o.id, o.price));
+    const uPats = PATTERN_OPTIONS.filter((o) => isUnlocked('pattern', o.id, o.price));
+    const uGlasses = GLASSES_OPTIONS.filter((o) => o.id !== 'none' && isUnlocked('glasses', o.id, o.price));
+    const uHats = HAT_OPTIONS.filter((o) => isUnlocked('hat', o.id, o.price));
+    const uTrails = TRAIL_OPTIONS.filter((o) => isUnlocked('trail', o.id, o.price));
+    const uBalls = BALL_OPTIONS.filter((o) => isUnlocked('ball', o.id, o.price));
+
     onChange({
       ...customization,
-      capStyle: pick(CAP_STYLE_OPTIONS).id,
-      pattern: pick(PATTERN_OPTIONS).id,
+      capStyle: pick(uCaps.length ? uCaps : CAP_STYLE_OPTIONS).id,
+      pattern: pick(uPats.length ? uPats : PATTERN_OPTIONS).id,
       primaryColor: pick(COLOR_PALETTE),
       secondaryColor: pick(COLOR_PALETTE),
       rimColor: pick(['#e2e8f0', '#fbbf24', '#0f172a', '#38bdf8', '#f97316']),
-      glasses: pick(GLASSES_OPTIONS.filter((g) => g.id !== 'none')).id,
+      glasses: pick(uGlasses.length ? uGlasses : GLASSES_OPTIONS).id,
       glassesTint: pick(['#0f172a', '#06b6d4', '#f97316', '#ec4899', '#facc15']),
-      hat: pick(HAT_OPTIONS).id,
-      trail: pick(TRAIL_OPTIONS).id,
-      ballStyle: pick(BALL_OPTIONS).id,
+      hat: pick(uHats.length ? uHats : HAT_OPTIONS).id,
+      trail: pick(uTrails.length ? uTrails : TRAIL_OPTIONS).id,
+      ballStyle: pick(uBalls.length ? uBalls : BALL_OPTIONS).id,
     });
   };
 
@@ -72,20 +136,24 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
           <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 sm:px-5 sm:py-3.5">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
-                Vestiário 3D
+                Vestiário 3D & Loja
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-400">
-                Arraste para girar 360°
+                Arraste para girar 360° · Clique em itens bloqueados para testar
               </p>
             </div>
             <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-[#1b1810] px-2.5 py-1.5 text-xs font-bold text-amber-400 whitespace-nowrap shrink-0">
+                <Coins className="h-3.5 w-3.5" />
+                <span className="font-mono-num">{coins}</span>
+              </div>
               <button
                 type="button"
                 onClick={randomize}
                 className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
               >
                 <Shuffle className="h-3.5 w-3.5" />
-                Aleatório
+                <span className="hidden sm:inline">Aleatório</span>
               </button>
               <button
                 type="button"
@@ -102,12 +170,14 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
 
           <div className="flex items-center justify-between border-t border-white/10 bg-[#090d14]/80 px-4 py-2 sm:px-5 sm:py-3 text-xs text-slate-300">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-white">{customization.name || 'CRAQUE 10'}</span>
+              <span className="font-semibold text-white">{previewCustom.name || 'CRAQUE 10'}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono-num text-sky-400">#{customization.number}</span>
+              <span className="font-mono-num text-sky-400">#{previewCustom.number}</span>
             </div>
             <div className="text-slate-400">
-              {CAP_STYLE_OPTIONS.find((c) => c.id === customization.capStyle)?.label}
+              {pendingBuy
+                ? `Prévia: ${pendingBuy.label}`
+                : CAP_STYLE_OPTIONS.find((c) => c.id === customization.capStyle)?.label}
             </div>
           </div>
         </div>
@@ -204,21 +274,38 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
                     Modelo da Tampinha
                   </label>
                   <div className="grid grid-cols-2 gap-2">
-                    {CAP_STYLE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => update('capStyle', opt.id)}
-                        className={`rounded-lg border p-2.5 text-left transition-colors ${
-                          customization.capStyle === opt.id
-                            ? 'border-sky-400 bg-sky-500/15 text-white'
-                            : 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="text-xs font-semibold">{opt.label}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">{opt.desc}</div>
-                      </button>
-                    ))}
+                    {CAP_STYLE_OPTIONS.map((opt) => {
+                      const unlocked = isUnlocked('cap', opt.id, opt.price);
+                      const isEquipped = customization.capStyle === opt.id && !pendingBuy;
+                      const isPreviewing = pendingBuy?.itemKey === itemUnlockKey('cap', opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectShopItem('cap', 'capStyle', opt.id, opt.label, opt.price)}
+                          className={`rounded-lg border p-2.5 text-left transition-colors ${
+                            isPreviewing
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : isEquipped
+                                ? 'border-sky-400 bg-sky-500/15 text-white'
+                                : unlocked
+                                  ? 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
+                                  : 'border-white/10 bg-[#090d14] text-slate-400 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-semibold truncate">{opt.label}</span>
+                            {!unlocked && (
+                              <span className="inline-flex items-center gap-0.5 font-mono-num text-[11px] font-bold text-amber-400 shrink-0">
+                                <Lock className="h-3 w-3" />
+                                {opt.price}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-400">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -226,21 +313,36 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
                   <label className="mb-2 block text-xs font-medium text-slate-300">
                     Padrão da Camisa
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {PATTERN_OPTIONS.map((pat) => (
-                      <button
-                        key={pat.id}
-                        type="button"
-                        onClick={() => update('pattern', pat.id)}
-                        className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                          customization.pattern === pat.id
-                            ? 'border-sky-400 bg-sky-500/15 text-white'
-                            : 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        {pat.label}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {PATTERN_OPTIONS.map((pat) => {
+                      const unlocked = isUnlocked('pattern', pat.id, pat.price);
+                      const isEquipped = customization.pattern === pat.id && !pendingBuy;
+                      const isPreviewing = pendingBuy?.itemKey === itemUnlockKey('pattern', pat.id);
+                      return (
+                        <button
+                          key={pat.id}
+                          type="button"
+                          onClick={() => handleSelectShopItem('pattern', 'pattern', pat.id, pat.label, pat.price)}
+                          className={`flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
+                            isPreviewing
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : isEquipped
+                                ? 'border-sky-400 bg-sky-500/15 text-white'
+                                : unlocked
+                                  ? 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
+                                  : 'border-white/10 bg-[#090d14] text-slate-400 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <span className="truncate">{pat.label}</span>
+                          {!unlocked && (
+                            <span className="inline-flex items-center gap-0.5 font-mono-num text-[10px] font-bold text-amber-400 shrink-0">
+                              <Lock className="h-2.5 w-2.5" />
+                              {pat.price}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -271,21 +373,37 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
                     Óculos
                   </label>
                   <div className="grid grid-cols-2 gap-2">
-                    {GLASSES_OPTIONS.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => update('glasses', g.id)}
-                        className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                          customization.glasses === g.id
-                            ? 'border-sky-400 bg-sky-500/15 text-white'
-                            : 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <span>{g.label}</span>
-                        {customization.glasses === g.id && <Check className="h-3.5 w-3.5 text-sky-400" />}
-                      </button>
-                    ))}
+                    {GLASSES_OPTIONS.map((g) => {
+                      const unlocked = isUnlocked('glasses', g.id, g.price);
+                      const isEquipped = customization.glasses === g.id && !pendingBuy;
+                      const isPreviewing = pendingBuy?.itemKey === itemUnlockKey('glasses', g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => handleSelectShopItem('glasses', 'glasses', g.id, g.label, g.price)}
+                          className={`flex items-center justify-between gap-1 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                            isPreviewing
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : isEquipped
+                                ? 'border-sky-400 bg-sky-500/15 text-white'
+                                : unlocked
+                                  ? 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
+                                  : 'border-white/10 bg-[#090d14] text-slate-400 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <span className="truncate">{g.label}</span>
+                          {!unlocked ? (
+                            <span className="inline-flex items-center gap-0.5 font-mono-num text-[11px] font-bold text-amber-400 shrink-0">
+                              <Lock className="h-3 w-3" />
+                              {g.price}
+                            </span>
+                          ) : (
+                            customization.glasses === g.id && <Check className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -300,21 +418,37 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
                     Acessório de Cabeça
                   </label>
                   <div className="grid grid-cols-2 gap-2">
-                    {HAT_OPTIONS.map((h) => (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => update('hat', h.id)}
-                        className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                          customization.hat === h.id
-                            ? 'border-sky-400 bg-sky-500/15 text-white'
-                            : 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <span>{h.label}</span>
-                        {customization.hat === h.id && <Check className="h-3.5 w-3.5 text-sky-400" />}
-                      </button>
-                    ))}
+                    {HAT_OPTIONS.map((h) => {
+                      const unlocked = isUnlocked('hat', h.id, h.price);
+                      const isEquipped = customization.hat === h.id && !pendingBuy;
+                      const isPreviewing = pendingBuy?.itemKey === itemUnlockKey('hat', h.id);
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => handleSelectShopItem('hat', 'hat', h.id, h.label, h.price)}
+                          className={`flex items-center justify-between gap-1 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                            isPreviewing
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : isEquipped
+                                ? 'border-sky-400 bg-sky-500/15 text-white'
+                                : unlocked
+                                  ? 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
+                                  : 'border-white/10 bg-[#090d14] text-slate-400 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <span className="truncate">{h.label}</span>
+                          {!unlocked ? (
+                            <span className="inline-flex items-center gap-0.5 font-mono-num text-[11px] font-bold text-amber-400 shrink-0">
+                              <Lock className="h-3 w-3" />
+                              {h.price}
+                            </span>
+                          ) : (
+                            customization.hat === h.id && <Check className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </>
@@ -327,24 +461,41 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
                     Rastro de Movimento
                   </label>
                   <div className="grid grid-cols-2 gap-2">
-                    {TRAIL_OPTIONS.map((tr) => (
-                      <button
-                        key={tr.id}
-                        type="button"
-                        onClick={() => update('trail', tr.id)}
-                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                          customization.trail === tr.id
-                            ? 'border-sky-400 bg-sky-500/15 text-white'
-                            : 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <span
-                          className="h-3 w-3 rounded-full shrink-0"
-                          style={{ backgroundColor: tr.color }}
-                        />
-                        <span>{tr.label}</span>
-                      </button>
-                    ))}
+                    {TRAIL_OPTIONS.map((tr) => {
+                      const unlocked = isUnlocked('trail', tr.id, tr.price);
+                      const isEquipped = customization.trail === tr.id && !pendingBuy;
+                      const isPreviewing = pendingBuy?.itemKey === itemUnlockKey('trail', tr.id);
+                      return (
+                        <button
+                          key={tr.id}
+                          type="button"
+                          onClick={() => handleSelectShopItem('trail', 'trail', tr.id, tr.label, tr.price)}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                            isPreviewing
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : isEquipped
+                                ? 'border-sky-400 bg-sky-500/15 text-white'
+                                : unlocked
+                                  ? 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
+                                  : 'border-white/10 bg-[#090d14] text-slate-400 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-3 w-3 rounded-full shrink-0"
+                              style={{ backgroundColor: tr.color }}
+                            />
+                            <span className="truncate">{tr.label}</span>
+                          </div>
+                          {!unlocked && (
+                            <span className="inline-flex items-center gap-0.5 font-mono-num text-[11px] font-bold text-amber-400 shrink-0">
+                              <Lock className="h-3 w-3" />
+                              {tr.price}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -353,38 +504,87 @@ export const LockerRoomModal: React.FC<LockerRoomModalProps> = ({
                     Estilo da Bola
                   </label>
                   <div className="grid grid-cols-1 gap-2">
-                    {BALL_OPTIONS.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => update('ballStyle', b.id)}
-                        className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-                          customization.ballStyle === b.id
-                            ? 'border-sky-400 bg-sky-500/15 text-white'
-                            : 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <span>{b.label}</span>
-                        {customization.ballStyle === b.id && (
-                          <Check className="h-3.5 w-3.5 text-sky-400" />
-                        )}
-                      </button>
-                    ))}
+                    {BALL_OPTIONS.map((b) => {
+                      const unlocked = isUnlocked('ball', b.id, b.price);
+                      const isEquipped = customization.ballStyle === b.id && !pendingBuy;
+                      const isPreviewing = pendingBuy?.itemKey === itemUnlockKey('ball', b.id);
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => handleSelectShopItem('ball', 'ballStyle', b.id, b.label, b.price)}
+                          className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
+                            isPreviewing
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : isEquipped
+                                ? 'border-sky-400 bg-sky-500/15 text-white'
+                                : unlocked
+                                  ? 'border-white/10 bg-[#0c121e] text-slate-300 hover:border-white/25'
+                                  : 'border-white/10 bg-[#090d14] text-slate-400 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <span>{b.label}</span>
+                          {!unlocked ? (
+                            <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-amber-400">
+                              <Lock className="h-3.5 w-3.5" />
+                              {b.price} Moedas
+                            </span>
+                          ) : (
+                            customization.ballStyle === b.id && (
+                              <Check className="h-3.5 w-3.5 text-sky-400" />
+                            )
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </>
             )}
           </div>
 
-          {/* Footer Save CTA */}
+          {/* Footer Purchase Bar or Save CTA */}
           <div className="border-t border-white/10 bg-[#0d1420] p-3.5 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[46px] w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400"
-            >
-              Salvar e Voltar ao Campo
-            </button>
+            {pendingBuy ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-white">
+                    Prévia: <span className="text-amber-400">{pendingBuy.label}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPendingBuy(null)}
+                    className="text-slate-400 hover:text-white underline"
+                  >
+                    Cancelar Prévia
+                  </button>
+                </div>
+                {coins >= pendingBuy.price ? (
+                  <button
+                    type="button"
+                    onClick={handleConfirmPurchase}
+                    className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300"
+                  >
+                    <Coins className="h-4 w-4" />
+                    Comprar e Equipar por {pendingBuy.price} Moedas
+                  </button>
+                ) : (
+                  <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2.5 text-center text-xs text-red-200">
+                    Moedas insuficientes (faltam{' '}
+                    <strong className="font-mono-num">{pendingBuy.price - coins}</strong>). Jogue
+                    partidas ou resgate Missões!
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[46px] w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400"
+              >
+                Salvar e Voltar ao Campo
+              </button>
+            )}
           </div>
         </div>
       </div>
